@@ -126,7 +126,7 @@ def replay(url, browser):
         "id": record["id"], "date": "2026-11-28", "has_results": False, "detail": "Synthetic archived status"}]}}}
     clinical.route("**/trial-checks/NCT00000001", lambda route: route.fulfill(json=shared_receipts))
     compare = clinical.locator("[data-shared-compare]")
-    compare.locator("summary").click()
+    compare.locator(":scope > summary").click()
     compare.get_by_role("button", name="比较项目证据").click()
     expect(compare.locator("tbody tr").first.locator("td").first).to_contain_text("Synthetic archived status")
     expect(compare.locator("tbody tr").nth(1).locator("td").nth(1)).to_contain_text("Funding ended")
@@ -157,11 +157,30 @@ def replay(url, browser):
         assert any("Week 6" in t and "1.25" in t and "points" in t for t in candidates[0]["excerpts"])
         assert all(clause not in str(candidates) for clause in buyer_rights.splitlines())
         assert "Synthetic counterargument" not in str(candidates) and "已有初步人体数据" not in str(candidates)
-        route.fulfill(json={"model": "Synthetic gateway", "questions": [
+        route.fulfill(json={"model": "Synthetic gateway", "run_id": "synthetic-run", "questions": [
             {"nct": c["nct"], "quote": c["excerpts"][0], "question": "Which source would resolve this?"}
             for c in candidates]})
-    clinical.route("**/api/discovery/comparison-questions", model_questions)
+    clinical.route("**/comparison-questions", model_questions)
     compare.locator("[data-model-compare]").click()
+    judgements = []
+    def save_review(route):
+        data = route.request.post_data_json
+        judgements.append({"actor": data["actor"], "ts": "2026-11-30T01:00:00Z", "after": {
+            **data, "model": "Synthetic gateway", "question": {"nct": data["nct"],
+            "question": "Which source would resolve this?", "quote": "Synthetic citation"}}})
+        route.fulfill(json=judgements[-1])
+    clinical.route("**/comparison-questions/synthetic-run/reviews", save_review)
+    clinical.route("**/comparison-questions/reviews", lambda route: route.fulfill(json=judgements))
+    compare.get_by_text("评审这条建议", exact=True).first.click()
+    appraisal = compare.locator("[data-appraise]").first
+    appraisal.locator("[name=verdict]").select_option("answered")
+    appraisal.locator("[name=basis]").fill("Synthetic report, table 1")
+    appraisal.locator("[name=actor]").fill("Clinical reviewer")
+    appraisal.locator("button[type=submit]").click()
+    expect(appraisal).to_contain_text("已存入")
+    compare.locator("[data-appraisal-history] summary").click()
+    expect(compare.locator("[data-appraisal-history]")).to_contain_text("现有材料已回答")
+    expect(compare.locator("[data-appraisal-history]")).to_contain_text("Synthetic report, table 1")
     compare.locator('[data-question-id="NCT00000001"]').click()
     assert "Synthetic gateway 建议核查" in nomination.locator("[name=decision_evidence]").input_value()
     compare.locator('[data-compare-adopt="1"]').click()

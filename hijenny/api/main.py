@@ -36,7 +36,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from hijenny import config, exports, pipeline, reporting, store
 from sqlalchemy import text
-from hijenny.api.discovery import CandidateReviewSnapshot, Nomination, RightsRoute
+from hijenny.api.discovery import CandidateReviewSnapshot, ComparisonRequest, Nomination, RightsRoute
 from hijenny.api.org_scope import PrivateProjectCachePolicy, check_project_role, gateway_user, project_grants, request_org, require_project, review_actor
 from hijenny.parse_coverage import pdf_review_ranges
 from hijenny import diligence
@@ -520,6 +520,14 @@ def _check_org_scope(request: Request):
 
 
 PlanText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=3000)]
+
+
+class CandidateQuestionReview(BaseModel):
+    nct: str = Field(pattern=r"^NCT[0-9]{8}$")
+    verdict: Literal["investigate", "answered", "irrelevant"]
+    basis: PlanText
+    actor: str = Field(min_length=1, max_length=120)
+    submission_id: UUID
 
 
 class ValidationCash(BaseModel):
@@ -1507,6 +1515,56 @@ def create_app() -> FastAPI:
             if snapshot is None:
                 raise HTTPException(404, "此项目中找不到指定候选集。")
             return snapshot
+
+    comparison_route = "/api/projects/{project_id}/candidate-sets/{snapshot_id}/comparison-questions"
+
+    @project_api.post(comparison_route)
+    async def generate_project_questions(request: Request, project_id: str, snapshot_id: UUID, payload: ComparisonRequest):
+        from .discovery import comparison_questions
+
+        snapshot = get_candidate_set(project_id, snapshot_id)
+        if not {c.nct for c in payload.candidates} <= {row["id"] for row in snapshot["items"]}:
+            raise HTTPException(422, "候选试验须来自本项目的同版候选集。")
+        answer = await comparison_questions(payload)
+        with store.session_scope() as session:
+            event = store.log_review_event(session, project_id, "comparison_run", str(snapshot_id),
+                                           gateway_user(request) or "project-editor", "generate", after=answer)
+        return {**answer, "run_id": event["event_id"]}
+
+    @project_api.post(comparison_route + "/{run_id}/reviews")
+    def review_candidate_question(request: Request, project_id: str, snapshot_id: UUID, run_id: str,
+                                  payload: CandidateQuestionReview):
+        actor = review_actor(request, payload.actor.strip())
+        if not actor:
+            raise HTTPException(422, "请填写评审人。")
+        get_candidate_set(project_id, snapshot_id)
+        fields = payload.model_dump(mode="json", exclude={"actor"})
+        with store.session_scope() as session:
+            session.execute(text("BEGIN IMMEDIATE"))
+            runs = store.list_review_events(session, project_id, entity_type="comparison_run",
+                                            entity_id=str(snapshot_id), event_id=run_id)
+            if not runs:
+                raise HTTPException(404, "此候选集内找不到该次模型建议。")
+            answer = runs[0]["after"]
+            question = next((q for q in answer["questions"] if q["nct"] == payload.nct), None)
+            if not question:
+                raise HTTPException(422, "该次模型建议未包含此试验。")
+            fields.update(question=question, model=answer["model"], run_id=run_id)
+            for event in store.list_review_events(session, project_id, limit=None, entity_type="question_appraisal",
+                                                  entity_id=str(snapshot_id)):
+                if event["after"]["submission_id"] == fields["submission_id"]:
+                    if event["actor"] == actor and event["after"] == fields:
+                        return event
+                    raise HTTPException(409, "评审内容已变化，请核对已登记意见。")
+            return store.log_review_event(session, project_id, "question_appraisal", str(snapshot_id),
+                                          actor, payload.verdict, after=fields)
+
+    @project_api.get(comparison_route + "/reviews")
+    def candidate_question_reviews(project_id: str, snapshot_id: UUID):
+        get_candidate_set(project_id, snapshot_id)
+        with store.session_scope() as session:
+            return store.list_review_events(session, project_id, limit=None, entity_type="question_appraisal",
+                                            entity_id=str(snapshot_id))
 
     trial_check_route = "/api/projects/{project_id}/candidate-sets/{snapshot_id}/trial-checks/{nct}"
 

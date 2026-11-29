@@ -341,3 +341,42 @@ def test_public_comparison_can_run_with_private_extraction_off(monkeypatch):
     assert config.comparison_llm_available() and not config.llm_available()
     monkeypatch.setattr(config, "LLM_API_KEY", "")
     assert not config.comparison_llm_available()
+
+
+def test_project_model_question_review_links_to_saved_generation(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from hijenny import config
+    from hijenny.api import discovery
+    from hijenny.api.main import create_app
+
+    store.configure(tmp_path / "model-review.db")
+    store.init_db()
+    with store.session_scope() as session:
+        project = store.create_project(session, "Review", org_id="ORG_A")["project_id"]
+    monkeypatch.setattr(config, "REQUIRE_PROJECT_ROLE", True)
+    client = TestClient(create_app())
+    editor = {"X-Org-Id": "ORG_A", "X-Project-Role": "editor"}
+    ids = ["NCT00000001", "NCT00000002"]
+    base = f"/api/projects/{project}/candidate-sets"
+    snapshot = dict(id=str(uuid4()), created="2026-11-30T00:00:00Z", criteria={"condition": "Test"},
+                    items=[dict(id=nct, title="Trial", phases=[], interventions=[]) for nct in ids])
+    assert client.post(base, json=snapshot, headers=editor).is_success
+    url = f"{base}/{snapshot['id']}/comparison-questions"
+    async def model(payload):
+        return dict(model="Test model", questions=[dict(nct=c.nct, question="Which denominator?",
+                    quote=c.excerpts[0]) for c in payload.candidates])
+    monkeypatch.setattr(discovery, "comparison_questions", model)
+    candidates = [dict(nct=nct, excerpts=["Denominator 32"]) for nct in ids]
+    run = client.post(url, json={"candidates": candidates}, headers=editor).json()
+    review_url = f"{url}/{run['run_id']}/reviews"
+    fields = dict(actor="Reviewer", verdict="answered", basis="Table 1 row 2 reports 32",
+                  nct=ids[0], submission_id=str(uuid4()))
+    event = client.post(review_url, json=fields, headers=editor).json()
+    assert event["after"]["question"] == run["questions"][0]
+    assert client.post(review_url, json=fields, headers=editor).json() == event
+    assert client.post(review_url, json=dict(fields, verdict="investigate"), headers=editor).status_code == 409
+    assert client.post(review_url, json=dict(fields, nct="NCT99999999"), headers=editor).status_code == 422
+    reader = {**editor, "X-Project-Role": "reader"}
+    assert client.post(review_url, json=fields, headers=reader).status_code == 403
+    assert client.get(url + "/reviews", headers=reader).json() == [event]
+    assert client.get(url + "/reviews", headers={**reader, "X-Org-Id": "OTHER"}).status_code == 404

@@ -207,7 +207,7 @@ function sharedComparisonPicker(rows) {
     <label>候选一<select>${options}</select></label><label>候选二<select>${options}</select></label>
     <button type="button">比较项目证据</button>
     ${state.projectPermissions?.edit!==false?'<button type="button" data-complete-pair>补查两个候选的缺失来源并比较</button>':''}
-    <div aria-live="polite"></div></details>`;
+    <div aria-live="polite"></div><details data-appraisal-history><summary>本版候选集的问题评审记录</summary><div aria-live="polite"></div></details></details>`;
 }
 
 function applyCandidateReview(form,draft,buyerEvidence) {
@@ -226,6 +226,22 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
   right.selectedIndex=1;
   const body=panel.querySelector('div'),button=panel.querySelector('button');
   const complete=panel.querySelector('[data-complete-pair]');
+  const runUrl='/api/projects/'+encodeURIComponent(project)+'/candidate-sets/'+encodeURIComponent(snapshot.id)+'/comparison-questions';
+  const labels={investigate:'值得继续核查',answered:'现有材料已回答',irrelevant:'与当前决定无关'};
+  const history=panel.querySelector('[data-appraisal-history]');
+  async function showHistory() {
+    const view=history.querySelector('div');
+    try {
+      const entries=await api(runUrl+'/reviews');
+      view.innerHTML=entries.map(e=>{
+        const r=e.after,q=r.question;
+        return `<article><strong>${esc(q.nct)} · ${labels[r.verdict]}</strong><p>${esc(q.question)}</p>
+          <p>模型 · ${esc(r.model)} · ${esc(q.quote)}</p>${q.endpoint_quote?`<p>终点原文 · ${esc(q.endpoint_quote)}</p>`:''}
+          <p>评审依据 · ${esc(r.basis)}</p><small>${esc(e.actor)} · ${esc(fmtDate(e.ts))}</small></article>`;
+      }).join('') || '尚无已保存的评审意见。';
+    } catch(error) {view.textContent=error.message;}
+  }
+  history.ontoggle=()=>{if (history.open) showHistory();};
   const setBusy=value=>{button.disabled=value;if (complete) complete.disabled=value;};
   let generation=0;
   left.onchange=right.onchange=()=>{generation++;body.replaceChildren();setBusy(false);};
@@ -285,11 +301,29 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
               ...(receipts.pubmed?.value.items || []).slice(0,3).map(p=>'PMID '+p.id+' · '+p.title)];
             return {nct:row.id,excerpts:[...new Set([...measurements[i].excerpts,...excerpts.filter(Boolean).map(t=>t.slice(0,1000))])].slice(0,16)};
           });
-          const answer=await api('/api/discovery/comparison-questions',jsonOptions('POST',{candidates}));
+          const answer=await api(complete?runUrl:'/api/discovery/comparison-questions',jsonOptions('POST',{candidates}));
           if (version!==generation || !output.isConnected) return;
           output.innerHTML=answer.questions.map(q=>`<section><strong>${esc(q.nct)} · 模型建议核查</strong>
             <p>${esc(q.question)}</p><p>模型所引公开摘录 · ${esc(q.quote)}</p>${q.endpoint_quote?`<p>同项试验的终点原文 · ${esc(q.endpoint_quote)}</p>`:''}
-            <button type="button" data-question-id="${esc(q.nct)}">引用到本候选的待核问题</button><p role="status"></p></section>`).join('');
+            <button type="button" data-question-id="${esc(q.nct)}">引用到本候选的待核问题</button><p role="status"></p>
+            ${answer.run_id?`<details><summary>评审这条建议</summary><form data-appraise="${esc(q.nct)}">
+            <label>对当前决定的价值<select required name="verdict"><option value="">请选择</option>${Object.entries(labels).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+            <label>判断理由及材料位置<textarea required maxlength="3000" name="basis"></textarea></label>
+            <label>评审人<input required maxlength="120" name="actor"></label><button type="submit">保存评审意见</button><p role="status"></p></form></details>`:''}</section>`).join('');
+          for (const form of output.querySelectorAll('[data-appraise]')) {
+            const submission=crypto.randomUUID();
+            form.onsubmit=async event=>{
+              event.preventDefault();
+              const save=form.querySelector('button');
+              save.disabled=true;
+              try {
+                await api(runUrl+'/'+encodeURIComponent(answer.run_id)+'/reviews',jsonOptions('POST',{
+                  ...Object.fromEntries(new FormData(form)),nct:form.dataset.appraise,submission_id:submission}));
+                form.replaceChildren(document.createTextNode('评审意见已存入本版候选集。'));
+                if (history.open) await showHistory();
+              } catch(error) {form.querySelector('[role=status]').textContent=error.message;save.disabled=false;}
+            };
+          }
           for (const cite of output.querySelectorAll('[data-question-id]')) cite.onclick=()=>{
             const q=answer.questions.find(item=>item.nct===cite.dataset.questionId);
             const idx=indices.find(index=>snapshot.items[index].id===q.nct);
