@@ -121,6 +121,15 @@ def replay(url, browser):
     economics.locator("[data-prob]").last.fill("0")
     economics.locator("[data-calculate]").click()
     expect(economics.locator("[data-estimate]")).to_contain_text("验证总成本上限：180")
+    economics.locator("[data-compare]").check()
+    economics.locator("[data-terms]").fill("Synthetic milestone terms")
+    economics.locator("[data-calculate]").click()
+    expect(economics.locator("[data-adopt]")).to_be_disabled()
+    for field, value in zip(economics.locator("[data-alt-value]").all(), ["100", "50", "0"]):
+        field.fill(value)
+    economics.locator("[data-calculate]").click()
+    expect(economics.locator("[data-estimate]")).to_contain_text("当前最优：70")
+    expect(economics.locator("[data-estimate]")).to_contain_text("验证总成本上限：200")
     economics.locator("[data-adopt]").click()
     plan.locator("[name=actor]").fill("Clinical lead")
     plan.locator("button[type=submit]").click()
@@ -158,7 +167,7 @@ def replay(url, browser):
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")
     for section in ("冻结方案 v1", "Synthetic missing denominator", "Synthetic signed_reference",
-                    "相对当前最优的净增益：100", "决定后：Synthetic after_next_milestone"):
+                    "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
         assert section in report, section
 
 
