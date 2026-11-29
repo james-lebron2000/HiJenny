@@ -106,6 +106,8 @@ def replay(url, browser):
 
     clinical.locator("#validation-plan summary").first.click()
     plan = clinical.locator("[data-plan-editor]")
+    plan.get_by_text("按资产成熟度拟定下一里程碑").click()
+    plan.locator("[data-milestone]").select_option("early")
     fill_textareas(plan)
     economics = plan.locator("[data-economics]")
     economics.locator("summary").click()
@@ -167,7 +169,7 @@ def replay(url, browser):
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")
     for section in ("冻结方案 v1", "Synthetic missing denominator", "Synthetic signed_reference",
-                    "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
+                    "验证对应里程碑：早期人体 · 剂量与人群选择", "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
         assert section in report, section
 
 

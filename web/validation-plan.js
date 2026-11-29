@@ -74,12 +74,12 @@ function nominationResources(nomination) {
     <p>待落实资源 · ${esc(nomination.resource_gap || '未登记，请复核本次验证所需人员和授权')}</p></details>`;
 }
 
-function milestoneEditor(phase) {
+function milestoneEditor(phase, selected) {
   const suggested=milestoneStage(phase);
   return `<details><summary>按资产成熟度拟定下一里程碑</summary>
-    <p>阶段记录 · ${esc(phase || '未登记')}。请按拟交易的适应症和地区选择，再补充项目判定阈值。</p>
-    <label>拟评估的里程碑<select data-milestone><option value="">请选择</option>${Object.entries(milestoneGuides).map(([key,[label]])=>
-      `<option value="${key}" ${key===suggested?'selected':''}>${label}</option>`).join('')}</select></label>
+    <p>阶段记录 · ${esc(phase || '未登记')}。${suggested?'可参考「'+milestoneGuides[suggested][0]+'」。':''}请按拟交易的适应症和地区选择，再补充项目判定阈值。</p>
+    <label>拟评估的里程碑<select data-milestone name="milestone"><option value="">请选择</option>${Object.entries(milestoneGuides).map(([key,[label]])=>
+      `<option value="${key}" ${key===selected?'selected':''}>${label}</option>`).join('')}</select></label>
     <p data-milestone-preview></p><button type="button" data-apply-milestone>将建议填入空白项</button></details>`;
 }
 
@@ -173,14 +173,14 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       state=data;
       const latest=data.versions[0]?.after || {};
       const history=data.versions.map(v=>`<details data-plan-version="${esc(v.event_id)}"><summary>版本 ${v.after.version} · ${esc(v.actor)} · ${esc(fmtDate(v.ts))}</summary>
-        <dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${v.after.seller_reply?`<p>引用卖方答复 · ${esc(sellerReplyCitation(v.after.seller_reply))}</p>`:''}${resultEntry(v,data)}</details>`).join('');
+        ${v.after.milestone ? `<p>本次验证对应里程碑 · ${esc(milestoneGuides[v.after.milestone][0])}</p>` : ''}<dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${v.after.seller_reply?`<p>引用卖方答复 · ${esc(sellerReplyCitation(v.after.seller_reply))}</p>`:''}${resultEntry(v,data)}</details>`).join('');
       host.innerHTML=(history || '<p>本项目尚无冻结的验证方案。</p>')+validationDecisionHtml(data)+
         (data.can_edit ? `<form data-plan-editor><h3>${latest.version?'修订验证方案':'拟定首项验证'}</h3>
         ${data.seller_replies?.length ? `<label>引用本项目卖方答复（可选）<select name="reply_id"><option value="">不引用</option>
           ${data.seller_replies.map(reply=>`<option value="${esc(reply.event_id)}" ${(draft ? draft.reply_id : latest.seller_reply?.event_id)===reply.event_id?'selected':''}>${esc(reply.after.filename)} · ${esc(reply.after.locator)} · v${esc(reply.after.revision)} · ${esc(reply.event_id)}</option>`).join('')}</select></label>
           <p data-reply-preview></p>` : ''}
         ${nominationResources(opportunity?.nomination)}
-        ${milestoneEditor(projectPhase || opportunity?.phase)}
+        ${milestoneEditor(projectPhase || opportunity?.phase,(draft || latest).milestone)}
         ${validationEconomicsEditor()}
         ${draft?'<p>方案已更新。下方保留了您的草稿，请展开上方最新版核对后提交。</p>':''}
         ${validationFields.map(([key,label])=>`<label>${label}<textarea required maxlength="3000" name="${key}">${esc((draft || latest)[key] || '')}</textarea></label>`).join('')}
@@ -249,6 +249,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       form.onsubmit=async event=>{
         event.preventDefault();
         const fields=Object.fromEntries(new FormData(form));
+        if (!fields.milestone) delete fields.milestone;
         const button=form.querySelector('[type=submit]');
         button.disabled=true;
         try {

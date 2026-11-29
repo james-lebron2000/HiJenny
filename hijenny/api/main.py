@@ -513,6 +513,7 @@ PlanText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1,
 
 
 class ValidationPlan(BaseModel):
+    milestone: Literal["preclinical", "early", "poc", "pivotal", "marketed"] | None = None
     reply_id: str = Field(default="", max_length=100)
     expected_version: int = Field(ge=0)
     actor: str = Field(min_length=1, max_length=120)
@@ -1239,7 +1240,7 @@ def create_app() -> FastAPI:
         if not actor:
             raise HTTPException(422, "请填写登记人。")
         version = payload.expected_version + 1
-        fields = payload.model_dump(exclude={"expected_version", "actor", "reply_id"})
+        fields = payload.model_dump(exclude={"expected_version", "actor", "reply_id"}, exclude_none=True)
         fields["version"] = version
         with store.session_scope() as session:
             session.execute(text("BEGIN IMMEDIATE"))
