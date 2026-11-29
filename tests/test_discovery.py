@@ -187,6 +187,23 @@ def test_nomination_questions_preserve_review_and_scope(tmp_path, monkeypatch):
     assert repeated[0]["question"] == "Human revised question"
 
 
+def test_meeting_packet_requests_phase_specific_evidence_and_amendments():
+    from hijenny.api.discovery import nomination_questions
+
+    record = dict(asset="Example", nct="NCT00000001", phase="PHASE1 / PHASE2",
+                  nomination=dict(counterargument="Private concern", decision_evidence="Private threshold",
+                                  public_terms="Sensitive interpretation"))
+    rights, clinical = nomination_questions(record)
+    assert any("历次修订" in doc for doc in rights.required_documents)
+    assert any("剂量选择" in doc for doc in clinical.required_documents)
+    assert any("分析分母" in doc for doc in clinical.required_documents)
+    for draft in [rights, clinical]:
+        external = draft.question + " ".join(draft.required_documents)
+        assert "Private" not in external and "Sensitive" not in external
+    record["phase"] = "NA"
+    assert len(nomination_questions(record)[1].required_documents) == 2
+
+
 def test_candidate_sets_share_before_nomination_with_project_scope_and_immutable_content(tmp_path, monkeypatch):
     from fastapi.testclient import TestClient
     from hijenny import config
