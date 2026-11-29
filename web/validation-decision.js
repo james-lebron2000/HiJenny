@@ -105,7 +105,7 @@ function validationDecisionHtml(data) {
       ${d===latest && d.priority?.outcome==='switch'?`<a href="#/discovery?${esc(new URLSearchParams({decisionProject:data.projectId,decision:e.event_id}).toString())}">按此决定打开备选资产尽调草稿</a>`:''}
       ${d.nominated_candidate?`<p>获批候选物标识 · ${esc(d.nominated_candidate)}</p>`:''}
       <p>结果编号 · ${esc(e.entity_id)}</p>
-      ${data.reviews.filter(r=>d.review_ids.includes(r.event_id)).map(resultReviewLine).join('')}
+      ${data.reviews.filter(r=>d.review_ids.includes(r.event_id)).map(review=>resultReviewLine(review,data)).join('')}
       <dl>${Object.entries(decisionPositions).map(([key,label])=>`<dt>${label}</dt><dd>决定前 · ${esc(d.previous[key])}<br>决定后 · ${esc(d.updated[key])}</dd>`).join('')}</dl><button type="button" class="btn" data-decision-report="${esc(e.event_id)}">下载本版内部评审记录</button><p role="status"></p>${partnerStatementPanel(e,data)}</details>`;
   }).join('');
   const form=data.can_edit && reviewed.length ? `<form data-decision-editor>
@@ -192,7 +192,7 @@ function bindDecisionEditor(host,data,projectId,onChange) {
     if (!canNominate && form.elements.action.value==='nominate') form.elements.action.value='';
     form.elements.action.onchange();
     form.querySelector('[data-decision-reviews]').innerHTML=result ?
-      `<p>观察结果 · ${esc(result.after.observations)}<br>原始凭据 · ${esc(result.after.source)}<br>初判 · ${validationOutcomes[result.after.outcome]}</p>${comparisonReviewLines(result.after.clinical_comparison).map(line=>`<p>${esc(line)}</p>`).join('')}`+selectedReviews().map(resultReviewLine).join('') : '';
+      `<p>观察结果 · ${esc(result.after.observations)}<br>原始凭据 · ${esc(result.after.source)}<br>初判 · ${validationOutcomes[result.after.outcome]}</p>${comparisonReviewLines(result.after.clinical_comparison).map(line=>`<p>${esc(line)}</p>`).join('')}`+selectedReviews().map(review=>resultReviewLine(review,data)).join('') : '';
   };
   form.onsubmit=async event=>{
     event.preventDefault();

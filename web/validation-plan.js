@@ -23,9 +23,17 @@ function validationDocumentCitation(doc) {
   return `${doc.filename} · v${doc.version} · ${doc.document_id} · SHA-256 ${doc.sha256}`;
 }
 
-function resultReviewLine(review) {
+function resultReviewLine(review,data) {
+  const cited=review.after.comparison_reply;
+  const later=cited && (data?.seller_replies || []).reduce((latest,reply)=>
+    reply.entity_id===cited.entity_id && reply.after.revision>latest.after.revision?reply:latest,cited);
+  const route=later && '#/followup?'+new URLSearchParams({project:data.projectId,question:later.entity_id});
+  const update=later && later.event_id!==cited.event_id ?
+    `<p data-clarification-update><strong>本次复核引用的答复已有新版</strong><br>最新答复 · ${esc(sellerReplyCitation(later))}<br>
+    <a href="${esc(route)}">对照该临床问题的历次答复</a></p>`:'';
+
   return `<p data-review-id="${esc(review.event_id)}"><strong>${reviewAssessments[review.after.assessment]}</strong> · ${esc(review.actor)} · ${esc(fmtDate(review.ts))}<br>
-    ${review.after.comparison_reply?`核对的临床澄清答复 · ${esc(sellerReplyCitation(review.after.comparison_reply))}<br>`:''}${review.after.reviewed_document?`已核对后续文件 · ${esc(validationDocumentCitation(review.after.reviewed_document))}<br>`:''}核对凭据 · ${esc(review.after.reference)}<br>复核理由 · ${esc(review.after.reasoning)}</p>`;
+    ${review.after.comparison_reply?`核对的临床澄清答复 · ${esc(sellerReplyCitation(review.after.comparison_reply))}<br>`:''}${review.after.reviewed_document?`已核对后续文件 · ${esc(validationDocumentCitation(review.after.reviewed_document))}<br>`:''}核对凭据 · ${esc(review.after.reference)}<br>复核理由 · ${esc(review.after.reasoning)}</p>${update}`;
 }
 
 function sourceRevisions(result, documents=[]) {
@@ -71,7 +79,7 @@ function validationResultHtml(event,data) {
     ${comparisonReviewLines(r.clinical_comparison).map(line=>`<dd>${esc(line)}</dd>`).join('')}
     ${actualSpendLines(r).map(line=>`<dd>${esc(line)}</dd>`).join('')}
     ${sourceVersionLinks(event,data.documents)}
-    <dt>冻结方案预定的行动</dt><dd>${esc(r.planned_action)}</dd></dl><div data-review-list>${reviews.map(resultReviewLine).join('')}</div>${data.can_edit && ['different','uncertain'].includes(r.clinical_comparison?.alignment)?
+    <dt>冻结方案预定的行动</dt><dd>${esc(r.planned_action)}</dd></dl><div data-review-list>${reviews.map(review=>resultReviewLine(review,data)).join('')}</div>${data.can_edit && ['different','uncertain'].includes(r.clinical_comparison?.alignment)?
       `<button type="button" class="btn" data-comparison-question="${esc(event.event_id)}">根据本次差异准备卖方问题</button><p role="status"></p>`:''}${form}</article>`;
 }
 
@@ -331,7 +339,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
         jsonOptions('POST',Object.fromEntries(new FormData(form))));
       const article=form.closest('article');
       const list=article.querySelector('[data-review-list]');
-      if (!list.querySelector(`[data-review-id="${CSS.escape(review.event_id)}"]`)) list.insertAdjacentHTML('afterbegin',resultReviewLine(review));
+      if (!list.querySelector(`[data-review-id="${CSS.escape(review.event_id)}"]`)) list.insertAdjacentHTML('afterbegin',resultReviewLine(review,state));
       article.querySelector('[data-review-state]').textContent='已有复核意见';
       if (!state.reviews.some(r=>r.event_id===review.event_id)) state.reviews.unshift(review);
       const picker=host.querySelector('[data-decision-editor] [name=result_id]');

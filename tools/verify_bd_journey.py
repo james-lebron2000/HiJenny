@@ -451,6 +451,7 @@ def replay(url, browser):
     clinical.locator("#decision-next [data-next=decision]").click()
     decision = clinical.locator("[data-decision-editor]")
     expect(decision).to_contain_text("Synthetic reversal_condition")
+    expect(decision.locator("[data-clarification-update]")).to_contain_text("Table C3")
     decision.locator("[name=priority_outcome]").select_option("uncertain")
     decision.locator("[name=action]").select_option("verify")
     for field in decision.locator("input,textarea").all():
@@ -470,6 +471,9 @@ def replay(url, browser):
     expect(clinical.locator("[data-plan-version]")).to_contain_text("Schedule 2")
     clinical.locator("#decision-next > [data-next=decision]").click()
     clinical.get_by_text("决定 v1 · 补充验证", exact=False).click()
+    signed_update = clinical.locator("[data-signed-decision] [data-clarification-update]")
+    expect(signed_update).to_contain_text("Later clarification")
+    expect(signed_update.get_by_role("link")).to_have_attribute("href", question_url)
     disclosure = clinical.locator("[data-partner-statements]")
     disclosure.locator("summary").click()
     statement = disclosure.locator("form")
