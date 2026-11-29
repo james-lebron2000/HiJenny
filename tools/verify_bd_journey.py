@@ -130,8 +130,25 @@ def replay(url, browser):
     compare.get_by_role("button", name="比较项目证据").click()
     expect(compare.locator("tbody tr").first.locator("td").first).to_contain_text("Synthetic archived status")
     expect(compare.locator("tbody tr").nth(1).locator("td").nth(1)).to_contain_text("Funding ended")
+    pair_calls = []
+    def resume_pair(route):
+        if route.request.method != "POST":
+            route.fallback()
+            return
+        nct = route.request.url.rsplit("/", 1)[-1]
+        pair_calls.append(nct)
+        receipts = {"trials": {"at": "2026-11-30T01:00:00Z", "value": {"items": [
+            {"id": nct, "detail": "Synthetic current status", "has_results": False,
+             "comparison": {"登记主要终点": ["Synthetic registered endpoint"]}}]}}}
+        route.fulfill(json={"receipts": receipts, "failed": [{"source": "pubmed", "detail": "Synthetic timeout"}]})
+    clinical.route("**/trial-checks/*", resume_pair)
+    compare.locator("[data-complete-pair]").click()
+    expect(compare.locator("tbody tr").first.locator("td").first).to_contain_text("Synthetic current status")
+    expect(compare).to_contain_text("NCT00000003 · pubmed · Synthetic timeout")
+    assert sorted(pair_calls) == ["NCT00000001", "NCT00000003"]
     def model_questions(route):
         candidates = route.request.post_data_json["candidates"]
+        assert all("Synthetic registered endpoint" in c["excerpts"] for c in candidates)
         assert all(clause not in str(candidates) for clause in buyer_rights.splitlines())
         assert "Synthetic counterargument" not in str(candidates) and "已有初步人体数据" not in str(candidates)
         route.fulfill(json={"model": "Synthetic gateway", "questions": [

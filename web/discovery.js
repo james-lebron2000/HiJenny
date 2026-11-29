@@ -205,7 +205,9 @@ function sharedComparisonPicker(rows) {
   const options=rows.map((r,i)=>`<option value="${i}">${esc(r.id)} · ${esc(r.title)}</option>`).join('');
   return `<details class="card" data-shared-compare><summary>用项目已取回的证据比较两项候选试验</summary>
     <label>候选一<select>${options}</select></label><label>候选二<select>${options}</select></label>
-    <button type="button">比较项目证据</button><div aria-live="polite"></div></details>`;
+    <button type="button">比较项目证据</button>
+    ${state.projectPermissions?.edit!==false?'<button type="button" data-complete-pair>补查两个候选的缺失来源并比较</button>':''}
+    <div aria-live="polite"></div></details>`;
 }
 
 function applyCandidateReview(form,draft,buyerEvidence) {
@@ -223,17 +225,29 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
   const [left,right]=panel.querySelectorAll('select');
   right.selectedIndex=1;
   const body=panel.querySelector('div'),button=panel.querySelector('button');
+  const complete=panel.querySelector('[data-complete-pair]');
+  const setBusy=value=>{button.disabled=value;if (complete) complete.disabled=value;};
   let generation=0;
-  left.onchange=right.onchange=()=>{generation++;body.replaceChildren();button.disabled=false;};
-  button.onclick=async()=>{
+  left.onchange=right.onchange=()=>{generation++;body.replaceChildren();setBusy(false);};
+  button.onclick=()=>compare(false);
+  if (complete) complete.onclick=()=>compare(true);
+  async function compare(fillGaps) {
     if (left.value===right.value) {body.textContent='请选择两项不同试验。';return;}
     const version=++generation;
     const indices=[left.value,right.value];
-    body.textContent='正在读取两个候选的项目回执…';button.disabled=true;
-    const reads=await Promise.allSettled(indices.map(i=>api('/api/projects/'+encodeURIComponent(project)+'/candidate-sets/'+
-      encodeURIComponent(snapshot.id)+'/trial-checks/'+encodeURIComponent(snapshot.items[i].id))));
+    body.textContent=fillGaps?'正在补查两个候选的缺失来源，并将回执保存到项目…':'正在读取两个候选的项目回执…';
+    setBusy(true);
+    const failures=[];
+    const reads=await Promise.allSettled(indices.map(async i=>{
+      const id=snapshot.items[i].id;
+      const url='/api/projects/'+encodeURIComponent(project)+'/candidate-sets/'+encodeURIComponent(snapshot.id)+'/trial-checks/'+encodeURIComponent(id);
+      if (!fillGaps) return api(url);
+      const response=await api(url,jsonOptions('POST',{}));
+      for (const failure of response.failed) failures.push([id,failure.source,failure.detail].join(' · '));
+      return response.receipts;
+    }));
     if (version!==generation || !body.isConnected) return;
-    button.disabled=false;
+    setBusy(false);
     const drafts=reads.map((response,i)=>response.status==='fulfilled'?candidateEvidenceReview(snapshot.items[indices[i]],response.value):null);
     const header=indices.map(i=>{
       const row=snapshot.items[i];
@@ -244,6 +258,7 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
     body.innerHTML=`<div class="comparison-scroll"><table><thead><tr><th>评审项</th>${header}</tr></thead><tbody>`+
       rows.map(([key,label])=>`<tr><th>${label}</th>${drafts.map(d=>'<td>'+esc(d?d[key]:'项目回执读取失败，请重试')+'</td>').join('')}</tr>`).join('')+
       '</tbody></table></div>'+indices.map((idx,i)=>drafts[i]?`<button type="button" data-compare-adopt="${i}">将 ${esc(snapshot.items[idx].id)} 对照结果填入提名空白项</button>`:'').join('');
+    if (failures.length) body.insertAdjacentHTML('beforeend','<p>以下来源仍待补查，可重试：</p><ul>'+failures.map(f=>'<li>'+esc(f)+'</li>').join('')+'</ul>');
     modelSettings.then(settings=>{
       const model=settings?.comparison_model || (settings?.available && settings.model);
       if (!model || !body.isConnected || version!==generation || drafts.some(d=>!d)) return;
@@ -255,10 +270,12 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
           const candidates=indices.map((idx,i)=>{
             const row=snapshot.items[idx],receipts=reads[i].value;
             const outcomes=receipts.results?.value.registered_primary || [];
-            const excerpts=[row.title,row.status,row.why_stopped,...(row.conditions || []),...(row.interventions || []).slice(0,3),
+            const registry=receipts.trials?.value.items.find(item=>item.id===row.id);
+            const excerpts=[row.title,registry?.detail || row.status,row.why_stopped,
               ...outcomes.slice(0,4).map(o=>[o.measure,o.timeFrame].filter(Boolean).join(' · ')),
+              ...(registry?.comparison?.['登记主要终点'] || []).slice(0,4),...(row.conditions || []),...(row.interventions || []).slice(0,3),
               ...(receipts.pubmed?.value.items || []).slice(0,3).map(p=>'PMID '+p.id+' · '+p.title)];
-            return {nct:row.id,excerpts:excerpts.filter(Boolean).slice(0,16).map(t=>t.slice(0,1000))};
+            return {nct:row.id,excerpts:[...new Set(excerpts.filter(Boolean))].slice(0,16).map(t=>t.slice(0,1000))};
           });
           const answer=await api('/api/discovery/comparison-questions',jsonOptions('POST',{candidates}));
           if (version!==generation || !output.isConnected) return;
@@ -286,7 +303,7 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
       applyCandidateReview(form,drafts[i],snapshot.buyer_evidence);
       form.closest('details').open=true;form.elements.asset.focus();
     };
-  };
+  }
 }
 
 function bindSharedTrialCheck(panel,project,snapshotId) {
