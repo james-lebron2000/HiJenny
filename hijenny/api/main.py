@@ -10,6 +10,7 @@ ingestion/reporting imports are lazy and missing modules surface as clear
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import inspect
 import json
@@ -1398,6 +1399,55 @@ def create_app() -> FastAPI:
             if snapshot is None:
                 raise HTTPException(404, "此项目中找不到指定候选集。")
             return snapshot
+
+    trial_check_route = "/api/projects/{project_id}/candidate-sets/{snapshot_id}/trial-checks/{nct}"
+
+    def trial_receipts(session, project_id, snapshot_id, nct):
+        events = store.list_review_events(session, project_id, entity_type="trial_check",
+                                          entity_id=f"{snapshot_id}/{nct}", limit=None)
+        return {e["action"]: {"at": e["ts"], "value": e["after"]} for e in events}
+
+    @project_api.get(trial_check_route)
+    def read_trial_check(project_id: str, snapshot_id: UUID, nct: str):
+        snapshot = get_candidate_set(project_id, snapshot_id)
+        if not any(row["id"] == nct for row in snapshot["items"]):
+            raise HTTPException(404, "此快照未收录该登记号。")
+        with store.session_scope() as session:
+            return trial_receipts(session, project_id, snapshot_id, nct)
+
+    @project_api.post(trial_check_route)
+    async def continue_trial_check(request: Request, project_id: str, snapshot_id: UUID, nct: str):
+        from . import research
+
+        receipts = read_trial_check(project_id, snapshot_id, nct)
+        failed = []
+
+        async def obtain(source):
+            if source in receipts:
+                return
+            try:
+                if source == "results":
+                    value = await research.posted_results(nct)
+                else:
+                    value = await research.search_public_records(research.SearchRequest(query=nct, source=source))
+            except HTTPException as error:
+                failed.append({"source": source, "detail": error.detail})
+                return
+            with store.session_scope() as session:
+                session.execute(text("BEGIN IMMEDIATE"))
+                existing = trial_receipts(session, project_id, snapshot_id, nct)
+                if source in existing:
+                    receipts[source] = existing[source]
+                    return
+                event = store.log_review_event(session, project_id, "trial_check", f"{snapshot_id}/{nct}",
+                                               gateway_user(request) or "project-editor", source, after=value)
+                receipts[source] = {"at": event["ts"], "value": value}
+
+        await asyncio.gather(obtain("trials"), obtain("pubmed"))
+        trials = receipts.get("trials", {}).get("value", {}).get("items", [])
+        if any(row["id"] == nct and row.get("has_results") for row in trials):
+            await obtain("results")
+        return {"receipts": receipts, "failed": failed}
 
     @project_api.post("/api/projects/{project_id}/candidate-sets")
     def share_candidate_set(project_id: str, payload: CandidateReviewSnapshot):

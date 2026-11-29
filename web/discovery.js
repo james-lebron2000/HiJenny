@@ -150,6 +150,33 @@ async function checkTrialEvidence(id,read,previous) {
   return {id,receipts,failed,lines,actions,papers,endpointRows,checked:new Date().toISOString()};
 }
 
+function bindSharedTrialCheck(panel,project,snapshotId) {
+  const id=panel.dataset.sharedCheck;
+  const url='/api/projects/'+encodeURIComponent(project)+'/candidate-sets/'+encodeURIComponent(snapshotId)+'/trial-checks/'+encodeURIComponent(id);
+  const body=panel.querySelector('div');
+  let busy=false;
+  async function show(resume) {
+    if (busy) return;
+    busy=true;
+    body.textContent=resume?'正在补查并保存到项目…':'正在读取项目记录…';
+    try {
+      const response=resume?await api(url,jsonOptions('POST',{})):await api(url);
+      const entries=Object.entries(resume?response.receipts:response);
+      const evidence=await checkTrialEvidence(id,async()=>{throw Error('项目尚无该来源记录');},{id,receipts:entries});
+      if (!body.isConnected) return;
+      const lines=evidence.lines.filter(line=>!line.includes('读取失败'));
+      body.innerHTML=(entries.length?'<ul>'+lines.map(line=>'<li>'+esc(line)+'</li>').join('')+'</ul>':'<p>此快照尚无该试验的项目核查记录。</p>')+
+        evidence.papers.map(p=>`<p><a href="${esc(sourceLink(p))}" target="_blank" rel="noopener noreferrer">PMID ${esc(p.id)} · ${esc(p.title)}</a></p>`).join('')+
+        (response.failed || []).map(f=>`<p>${esc(f.source)} · ${esc(f.detail)}</p>`).join('')+
+        (evidence.failed.length?'<button type="button">执行并保存尚缺的来源核查</button>':'<p>本次快照所需的公开来源已取回。</p>');
+      const start=body.querySelector('button');
+      if (start) start.onclick=()=>show(true);
+    } catch(error) {body.textContent=error.message;}
+    finally {busy=false;}
+  }
+  panel.ontoggle=()=>{if (panel.open) show(false);};
+}
+
 function bindTrialCheck(button,snapshotId,project) {
   const id=button.dataset.checkTrial,panel=button.nextElementSibling;
   const key='hijenny.trial-check.v1.'+JSON.stringify([project || '',snapshotId,id]);
@@ -929,6 +956,7 @@ function renderDiscovery() {
       <p>登记干预 · ${esc(r.interventions.join(' / ') || '未披露')}</p>
       ${registryAliasesHtml(r.intervention_aliases)}
       <button type="button" class="btn" data-check-trial="${esc(r.id)}">核查登记与论文证据</button><div aria-live="polite"></div>
+      ${sharedOriginal?.id===snapshot.id?`<details data-shared-check="${esc(r.id)}"><summary>项目成员共享的试验核查</summary><div aria-live="polite"></div></details>`:''}
       <details data-trial-papers="${esc(r.id)}"><summary>按登记号查找关联论文</summary><p role="status"></p><div data-paper-list></div></details>
       <details data-eligibility="${esc(r.id)}"><summary>核对当前登记的入排标准</summary><div data-eligibility-body></div><p role="status"></p></details>
       <p>${registryResultLabel(r.has_results)}${r.results_posted?' · 首次公布 '+esc(r.results_posted):''}</p>
@@ -955,6 +983,7 @@ function renderDiscovery() {
       bindRightsLookup(candidate);
     }
     for (const button of results.querySelectorAll('[data-check-trial]')) bindTrialCheck(button,snapshot.id,sharedProject);
+    for (const panel of results.querySelectorAll('[data-shared-check]')) bindSharedTrialCheck(panel,sharedProject,snapshot.id);
     for (const panel of results.querySelectorAll('[data-trial-papers]')) bindTrialPublications(panel);
     for (const panel of results.querySelectorAll('[data-eligibility]')) bindEligibility(panel,panel.dataset.eligibility);
     bindTrialResultButtons(results);

@@ -259,3 +259,35 @@ def test_candidate_sets_share_before_nomination_with_project_scope_and_immutable
     assert client.get(detail, headers=reader).json() == payload
     assert client.get(detail, headers={**reader, "X-Org-Id":"ORG_B"}).status_code == 404
     assert client.get(detail, headers={**reader, "X-Project-Ids":"prj_other"}).status_code == 404
+
+    from fastapi import HTTPException
+    from hijenny.api import research
+
+    calls = []
+    async def search(req):
+        calls.append(req.source)
+        if req.source == "pubmed" and calls.count("pubmed") == 1:
+            raise HTTPException(502, "source unavailable")
+        items = [{"id": req.query, "has_results": True}] if req.source == "trials" else []
+        return {"items": items, "total": len(items)}
+
+    async def results(nct):
+        calls.append("results")
+        return {"id": nct, "outcomes": []}
+
+    monkeypatch.setattr(research, "search_public_records", search)
+    monkeypatch.setattr(research, "posted_results", results)
+    check = detail + "/trial-checks/NCT00000001"
+    assert client.get(check, headers=reader).json() == {}
+    assert client.post(check, headers=reader).status_code == 403
+    assert client.post(check[:-1] + "2", headers=editor).status_code == 404
+    partial = client.post(check, headers=editor).json()
+    assert partial["failed"][0]["source"] == "pubmed"
+    assert client.get(check, headers=reader).json() == partial["receipts"]
+    second = TestClient(create_app())
+    completed = second.post(check, headers=editor).json()
+    assert completed["failed"] == []
+    assert completed["receipts"]["trials"] == partial["receipts"]["trials"]
+    assert client.post(check, headers=editor).json() == completed
+    assert sorted(calls) == ["pubmed", "pubmed", "results", "trials"]
+    assert client.get(check, headers={**reader, "X-Org-Id": "ORG_B"}).status_code == 404

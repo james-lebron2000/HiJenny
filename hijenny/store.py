@@ -1312,7 +1312,7 @@ def log_review_event(
 
 def list_review_events(session: Session, project_id: str, limit: int | None = 200, *, followup_question: str | None = None,
                        entity_type: str | None = None, action: str | None = None,
-                       event_id: str | None = None) -> list[dict]:
+                       event_id: str | None = None, entity_id: str | None = None) -> list[dict]:
     query = select(ReviewEvent).where(ReviewEvent.project_id == project_id)
     if entity_type is not None:
         query = query.where(ReviewEvent.entity_type == entity_type)
@@ -1320,6 +1320,8 @@ def list_review_events(session: Session, project_id: str, limit: int | None = 20
         query = query.where(ReviewEvent.action == action)
     if event_id is not None:
         query = query.where(ReviewEvent.event_id == event_id)
+    if entity_id is not None:
+        query = query.where(ReviewEvent.entity_id == entity_id)
     if followup_question is not None:
         query = query.where(ReviewEvent.entity_type == "bd_followup", ReviewEvent.entity_id == followup_question)
     rows = session.scalars(query.order_by(ReviewEvent.ts.desc()).limit(limit)).all()

@@ -83,6 +83,10 @@ def replay(url, browser):
     expect(clinical.locator("#screen-status")).to_contain_text("已打开项目共享版本")
     expect(clinical.locator("#screen-next")).to_be_visible()
 
+    shared_check = clinical.locator("[data-shared-check]")
+    shared_check.locator("summary").click()
+    expect(shared_check).to_contain_text("尚无该试验的项目核查记录")
+    expect(shared_check.get_by_role("button", name="执行并保存尚缺的来源核查")).to_be_visible()
     clinical.get_by_text("将候选资产转入尽调").click()
     nomination = clinical.locator("form[data-candidate]")
     expect(nomination.locator("[name=rights_needed]")).to_have_value(buyer_rights)
