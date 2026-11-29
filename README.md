@@ -4,7 +4,9 @@
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](pyproject.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-**医药资产交易智能尽调系统 · Evidence-first pharmaceutical BD due diligence platform**
+**HiJenny · 面向新药资产引进与共同开发的 BD 决策 Agent**
+
+从团队的资产需求出发，检索公开机会、提名候选、核对权益与团队资源，准备卖方问题，再将验证结果与交易决定对应起来。当前试用路径、已部署能力和真实资产验收条件见 [Agent 产品说明](docs/BD_AGENT_DESIGN_ZH.md)。
 
 把卖方临床资料包（PDF / PPTX / XLSX）变成一份**每条结论都能点回原文**的尽调工作底稿：
 证据库 → 跨文件一致性 → 证据缺口 → 卖方问题清单 → 可审核报告，并在 **Asset 360** 一屏汇总“药物资产发现 + 资产评估”。
