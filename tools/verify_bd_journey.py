@@ -169,7 +169,12 @@ def replay(url, browser):
     assert upload.ok, upload.text()
     clinical.reload()
 
-    clinical.locator("#validation-plan summary").first.click()
+    progress = clinical.locator("#decision-next")
+    expect(progress).to_contain_text("Synthetic counterargument")
+    expect(progress).to_contain_text("Synthetic rights_unknown")
+    progress.locator("[data-next=rights]").click()
+    expect(clinical.locator("#nomination-questions + div a").first).to_be_visible()
+    progress.locator("[data-next=plan]").click()
     plan = clinical.locator("[data-plan-editor]")
     plan.get_by_text("按资产成熟度拟定下一里程碑").click()
     plan.locator("[data-milestone]").select_option("early")

@@ -42,3 +42,17 @@ test('milestone guidance leaves ambiguous or missing stage for the project team'
     assert.equal(stage(input),expected);
   }
 });
+
+test('surface independent concerns before signing and direct editors to the nomination rights gap',()=>{
+  const data={versions:[],results:[],reviews:[],decisions:[],can_edit:true};
+  const opportunity={nomination:{counterargument:'Missing subset',rights_unknown:'Check option term'}};
+  assert.equal(tasks(data,opportunity)[0].detail,'Check option term');
+  data.can_edit=false;
+  assert.equal(tasks(data,opportunity)[0].target,'plan');
+  data.versions=[{event_id:'p',after:{version:1}}];
+  data.results=[{entity_id:'p',event_id:'r',after:{plan_version:1}}];
+  data.reviews=[{entity_id:'r',actor:'Reviewer',after:{assessment:'insufficient',reasoning:'Missing denominator'}}];
+  const action=tasks(data,opportunity)[0];
+  assert.equal(action.target,'decision');
+  assert.match(action.detail,/Reviewer · Missing denominator/);
+});

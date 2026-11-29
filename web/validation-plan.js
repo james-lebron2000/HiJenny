@@ -115,10 +115,19 @@ function milestoneEditor(phase, selected) {
     <p data-milestone-preview></p><button type="button" data-apply-milestone>将建议填入空白项</button></details>`;
 }
 
-function decisionTasks(data) {
+function decisionTasks(data,opportunity) {
   const tasks=[];
   const latest=data.versions[0];
-  if (!latest) return [{label:'拟定首项验证方案',target:'plan',detail:'先确定关键问题、判定标准及三种结果的行动。'}];
+  if (!latest) {
+    const nomination=opportunity?.nomination;
+    if (data.can_edit && nomination?.rights_unknown) {
+      tasks.push({label:'核查提名时待确认的权益',target:'rights',detail:nomination.rights_unknown});
+    }
+    tasks.push({label:'拟定首项验证方案',target:'plan',detail:nomination?.counterargument
+      ? '提名时的最强反对理由 · '+nomination.counterargument
+      : '先确定关键问题、判定标准及三种结果的行动。'});
+    return tasks;
+  }
   if (!data.results.some(r=>r.entity_id===latest.event_id)) {
     tasks.push({label:'登记最新方案的结果',target:'version',id:latest.event_id,
       detail:`v${latest.after.version} · ${latest.after.question} · 负责人 ${latest.after.owner}`});
@@ -135,7 +144,11 @@ function decisionTasks(data) {
         detail:`${detail} · ${result.after.source_document.filename} → ${newest.filename}（v${newest.version}）`});
     }
     if (!reviews.length) tasks.push({label:'待独立复核',target:'result',id,detail});
-    else if (!decision) tasks.push({label:'核对复核意见与负责人决定',target:'decision',id,detail});
+    else if (!decision) {
+      const concerns=reviews.filter(r=>['disagree','insufficient'].includes(r.after?.assessment));
+      tasks.push({label:concerns.length?'处理独立复核提出的异议或证据缺口':'核对复核意见与负责人决定',
+        target:'decision',id,detail:[detail,...concerns.map(r=>r.actor+' · '+r.after.reasoning)].join('；')});
+    }
     else if (reviews.some(r=>!decision.after.review_ids.includes(r.event_id))) {
       tasks.push({label:'已登记决定后有新增复核意见',target:'decision',id,detail});
     }
@@ -150,7 +163,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
   let state;
   function displayProgress() {
     const latest=state.decisions[0]?.after;
-    const tasks=decisionTasks(state);
+    const tasks=decisionTasks(state,opportunity);
     summary.innerHTML='<h2>项目决策进度</h2>'+
       (latest?`<p>最近登记的决定 · v${latest.version} · ${decisionActions[latest.action]}<br>下一里程碑 · ${esc(latest.updated.next_milestone)}</p><button type="button" data-next="decision">查看决定记录</button>`:'')+
       tasks.map(t=>`<p><button type="button" data-next="${t.target}" data-record="${esc(t.id || '')}">${t.label}</button> · ${esc(t.detail)}</p>`).join('');
@@ -158,6 +171,11 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
   summary.onclick=e=>{
     const button=e.target.closest('[data-next]');
     if (!button) return;
+    if (button.dataset.next==='rights') {
+      const prepare=section.parentElement.querySelector('#nomination-questions');
+      if (prepare) {prepare.scrollIntoView({block:'start'});prepare.click();}
+      return;
+    }
     section.open=true;
     const id=button.dataset.record;
     const kind=button.dataset.next;
