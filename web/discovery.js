@@ -39,6 +39,43 @@ function nominationRows(record) {
   return record?.nomination ? nominationFields.map(([key,label])=>[label,record.nomination[key] || '未登记']) : [];
 }
 
+function screeningReview(row,postedCount,cohortSize) {
+  const posted=row.has_results===true;
+  const phase=row.phases?.join(' / ') || '阶段未披露';
+  const rationale=`${row.id} · ${phase} · ${registryResultLabel(row.has_results)}。本快照已取回 ${cohortSize} 项试验，其中 ${postedCount} 项标记为已有登记结果。`;
+  let counterargument,decision_evidence;
+  if (posted) {
+    counterargument='结果已登记，仍需核实目标患者、分析分母和对照是否支持所评估资产的临床优势。';
+    decision_evidence='复核登记主要终点的组别、效应值、随访和安全性，再与买方最低获益要求对照。';
+  } else if (row.has_results===false) {
+    counterargument='检索时登记页尚无已公布结果，当前记录无法量化获益与风险。';
+    decision_evidence='查找同一登记号的完整临床读出，核对数据截止日、结果分母和严重不良事件。';
+  } else {
+    counterargument='此快照缺少结果发布状态，公开证据成熟度待核实。';
+    decision_evidence='核对当前登记结果页及其首次公布日期，保留该快照与最新记录的差异。';
+  }
+  if (row.interventions?.length>1) counterargument+=' 登记列有多项干预，需查明各臂的实际用药与疗效归属。';
+  if (['SUSPENDED','TERMINATED','WITHDRAWN'].includes(row.status)) {
+    counterargument+=` 登记状态为 ${row.status}，停止或暂停原因待核。`;
+    decision_evidence='先取得登记所列中断原因、发生时间及对后续开发的影响，再决定是否继续核查临床读出。';
+  }
+  return {rationale,counterargument:`${row.id} · ${counterargument}`,decision_evidence:`${row.id} · ${decision_evidence}`};
+}
+
+function screeningComparison(rows) {
+  if (!rows.length) return '';
+  const postedCount=rows.filter(row=>row.has_results===true).length;
+  return `<details class="card"><summary>比较同批试验的证据与待核问题（${rows.length}）</summary>
+    <p>按登记字段生成核查草稿，保留检索顺序。权利范围须另查授权文件。</p>
+    <div class="comparison-scroll" tabindex="0"><table><thead><tr><th>试验及阶段</th><th>登记干预与结果</th><th>主要疑点</th><th>可能改变判断的证据</th></tr></thead><tbody>`+
+    rows.map((row,i)=>{
+      const draft=screeningReview(row,postedCount,rows.length);
+      return `<tr><td><a href="${esc(sourceLink(row))}" target="_blank" rel="noopener noreferrer">${esc(row.id)}</a><br>${esc(row.phases?.join(' / ') || '阶段未披露')}</td>
+        <td>${esc(row.interventions?.join(' / ') || '干预未披露')}<br>${esc(registryResultLabel(row.has_results))}</td>
+        <td>${esc(draft.counterargument)}</td><td>${esc(draft.decision_evidence)}<br><button type="button" class="btn sm" data-adopt-review="${i}">带入提名空白项</button></td></tr>`;
+    }).join('')+'</tbody></table></div></details>';
+}
+
 function opportunityOrigin(record) {
   if (!record || !/^NCT[0-9]{8}$/.test(record.nct)) return '';
   return `<section class="card"><h2>机会来源与入选理由</h2>
@@ -214,6 +251,7 @@ function renderDiscovery() {
       ${changes.length ? changes.map(change=>`<details><summary>${esc(change.kind)} · ${esc(change.id)} · ${esc(change.title)}</summary>
         <a href="${esc(sourceLink({id:change.id}))}" target="_blank" rel="noopener noreferrer">查看试验登记</a>
         ${(change.fields || []).map(f=>`<p>${esc(f.label)}：${esc(f.previous || '未披露')} → ${esc(f.current || '未披露')}</p>`).join('')}</details>`).join('') : '<p>两次取回的候选记录和登记字段一致。</p>'}</section>` : ''}
+      ${screeningComparison(snapshot.items)}
       ${snapshot.items.map((r,i)=>`<article class="card"><h3><a href="${esc(sourceLink(r))}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a></h3>
       <p>${esc([r.id,r.sponsor,r.phases.join(' / '),r.status].filter(Boolean).join(' · '))}</p>
       <p>研究中心所在国家或地区 · ${esc(r.countries?.join(' / ') || (r.countries?'登记未提供':'旧版快照未采集'))}</p>
@@ -292,6 +330,19 @@ function renderDiscovery() {
     paint();status.textContent='';
   };
   results.addEventListener('click',async event=>{
+    const adopt=event.target.closest('[data-adopt-review]');
+    if (adopt && !busy) {
+      const index=Number(adopt.dataset.adoptReview);
+      const candidate=results.querySelector(`form[data-candidate="${index}"]`);
+      const rows=snapshot.items;
+      const draft=screeningReview(rows[index],rows.filter(row=>row.has_results===true).length,rows.length);
+      for (const [key,value] of Object.entries(draft)) {
+        if (!candidate.elements[key].value.trim()) candidate.elements[key].value=value;
+      }
+      candidate.closest('details').open=true;
+      candidate.elements.asset.focus();
+      return;
+    }
     const button=event.target.closest('[data-watch-trial]');
     if (!button || busy) return;
     const id=button.dataset.watchTrial;
