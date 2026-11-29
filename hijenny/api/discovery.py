@@ -54,7 +54,7 @@ class RegistryScreen(BaseModel):
 async def fetch_screen(client, request):
     criteria = request.criteria
     params = {"countTotal": "true", "pageSize": 20,
-              "fields": "NCTId,BriefTitle,LeadSponsorName,Condition,Phase,OverallStatus,InterventionName,InterventionOtherName,LastUpdatePostDate,LocationCountry,HasResults,ResultsFirstPostDate"}
+              "fields": "NCTId,BriefTitle,LeadSponsorName,Condition,Phase,OverallStatus,InterventionName,InterventionOtherName,InterventionType,InterventionArmGroupLabel,ArmGroupLabel,ArmGroupType,LastUpdatePostDate,LocationCountry,HasResults,ResultsFirstPostDate"}
     if criteria.condition:
         params["query.cond"] = criteria.condition
     mapping = None if request.literal_intervention else chinese_search_name(criteria.intervention)
@@ -83,7 +83,13 @@ async def fetch_screen(client, request):
         ident = protocol["identificationModule"]
         status = protocol.get("statusModule", {})
         arms = protocol.get("armsInterventionsModule", {})
+        arm_types = {group["label"]: group.get("type", "") for group in arms.get("armGroups", []) if group.get("label")}
+        drugs = [{"name": item["name"], "type": item["type"],
+                  "arms": [{"label": label, "type": arm_types.get(label, "")} for label in item.get("armGroupLabels", [])]}
+                 for item in arms.get("interventions", [])
+                 if item.get("name") and item.get("type") in {"DRUG", "BIOLOGICAL"}]
         rows.append({
+            "drug_interventions": drugs,
             "id": ident["nctId"], "title": ident["briefTitle"],
             "sponsor": protocol.get("sponsorCollaboratorsModule", {}).get("leadSponsor", {}).get("name", ""),
             "countries": sorted({loc["country"] for loc in protocol.get("contactsLocationsModule", {}).get("locations", [])
@@ -145,7 +151,19 @@ class Nomination(BaseModel):
         return self
 
 
+class TrialArm(BaseModel):
+    label: str
+    type: str = ""
+
+
+class DrugIntervention(BaseModel):
+    name: str
+    type: Literal["DRUG", "BIOLOGICAL"]
+    arms: list[TrialArm]
+
+
 class ScreenedTrial(BaseModel):
+    drug_interventions: list[DrugIntervention] | None = None
     id: str = Field(pattern=r"^NCT[0-9]{8}$")
     title: str
     sponsor: str = ""

@@ -17,3 +17,17 @@ test('screening draft distinguishes unreported, unknown, and posted results in a
   const stopped=review({...trial,status:'TERMINATED',has_results:true},1,3);
   assert.ok(stopped.decision_evidence.includes('中断原因'));
 });
+
+test('group registered drugs across trials while preserving combinations, separate types, and arm roles',()=>{
+  const group=runInNewContext(readFileSync(join(__dirname,'../web/discovery.js'),'utf8')+'\ngroupScreenedDrugs');
+  const entry=(name,arm,type='DRUG')=>({name,type,arms:[{label:arm,type:arm}]});
+  const {groups,missing}=group([
+    {id:'a',drug_interventions:[entry('A','EXPERIMENTAL'),entry('A','ACTIVE_COMPARATOR'),entry('A + B','EXPERIMENTAL')]},
+    {id:'b',drug_interventions:[entry(' a ','ACTIVE_COMPARATOR'),entry('A','EXPERIMENTAL','BIOLOGICAL')]},
+    {id:'c',interventions:['A']},{id:'d',drug_interventions:[]}
+  ]);
+  assert.equal(groups.length,3);
+  assert.equal(missing,1);
+  assert.equal(groups[0].trials.size,2);
+  assert.equal(groups[0].trials.get('a').arms.size,2);
+});

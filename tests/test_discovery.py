@@ -21,7 +21,8 @@ def test_filtered_page_preserves_registry_scope_and_continuation():
             "identificationModule": {"nctId": "NCT00000001", "briefTitle": "Trial"},
             "statusModule": {"resultsFirstPostDateStruct": {"date": "2024-01-01"}},
             "contactsLocationsModule": {"locations": [{"country": "Japan"}, {"country": "Japan"}, {"country": "China"}, {}]},
-            "armsInterventionsModule": {"interventions": [{"name": "Drug A", "otherNames": ["DA-01", "DA-01"]}, {"name": "Placebo"}]},
+            "armsInterventionsModule": {"armGroups": [{"label": "Arm A", "type": "EXPERIMENTAL"}],
+                                       "interventions": [{"name": "Drug A", "type": "DRUG", "armGroupLabels": ["Arm A"], "otherNames": ["DA-01", "DA-01"]}, {"name": "Placebo"}]},
         }}], "nextPageToken": "cursor-2"})
 
     async def check():
@@ -31,6 +32,8 @@ def test_filtered_page_preserves_registry_scope_and_continuation():
         assert result["items"][0]["has_results"] is True and result["items"][0]["results_posted"] == "2024-01-01"
         assert result["items"][0]["countries"] == ["China", "Japan"]
         assert result["items"][0]["intervention_aliases"] == [{"name": "Drug A", "aliases": ["DA-01"]}]
+        assert result["items"][0]["drug_interventions"] == [
+            {"name": "Drug A", "type": "DRUG", "arms": [{"label": "Arm A", "type": "EXPERIMENTAL"}]}]
         assert result["items"][0]["interventions"] == ["Drug A", "Placebo"]
     asyncio.run(check())
 

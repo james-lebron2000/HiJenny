@@ -62,6 +62,32 @@ function screeningReview(row,postedCount,cohortSize) {
   return {rationale,counterargument:`${row.id} · ${counterargument}`,decision_evidence:`${row.id} · ${decision_evidence}`};
 }
 
+function groupScreenedDrugs(rows) {
+  const groups=new Map();
+  for (const row of rows) {
+    for (const drug of row.drug_interventions || []) {
+      const key=drug.type+'|'+drug.name.trim().replace(/\s+/g,' ').toLowerCase();
+      if (!groups.has(key)) groups.set(key,{name:drug.name,type:drug.type,trials:new Map()});
+      const trials=groups.get(key).trials;
+      if (!trials.has(row.id)) trials.set(row.id,{row,arms:new Set()});
+      for (const arm of drug.arms) trials.get(row.id).arms.add([arm.label,arm.type].filter(Boolean).join(' · '));
+    }
+  }
+  return {groups:[...groups.values()],missing:rows.filter(row=>row.drug_interventions==null).length};
+}
+
+function drugGroupSummary(rows) {
+  if (!rows.length) return '';
+  const {groups,missing}=groupScreenedDrugs(rows);
+  const note=missing ? `<p>${missing} 项试验的快照未收录干预类型，须从登记原文核对。</p>` : '';
+  return `<details class="card"><summary>按登记药物或生物制品汇总（${groups.length} 个名称）</summary>
+    <p>相同类型和登记名称归在一起。组合名称保留完整；各项试验列出登记组别，供核对试验药和对照药。</p>${note}`+
+    groups.map(g=>`<details><summary>${esc(g.name)} · ${g.trials.size} 项试验</summary><ul>`+
+      [...g.trials.values()].map(({row,arms})=>`<li><a href="${esc(sourceLink(row))}" target="_blank" rel="noopener noreferrer">${esc(row.id)} · ${esc(row.title)}</a>
+        · ${esc(row.phases.join(' / ') || '阶段未披露')} · ${esc(registryResultLabel(row.has_results))}
+        <p>关联组别 · ${esc([...arms].join(' / ') || '登记未列明')}</p></li>`).join('')+'</ul></details>').join('')+'</details>';
+}
+
 function screeningComparison(rows) {
   if (!rows.length) return '';
   const postedCount=rows.filter(row=>row.has_results===true).length;
@@ -137,7 +163,7 @@ function bindProjectScreening(button,projectId,selected) {
       const snapshot=await api('/api/projects/'+encodeURIComponent(projectId)+'/screening-snapshot');
       if (!panel.isConnected) return;
       panel.innerHTML=`<p>登记库命中 ${esc(snapshot.total ?? '未记录')} 条，本次保存 ${snapshot.items.length} 条 · ${esc(fmtDate(snapshot.created))}${snapshot.more_available?' · 尚有后续分页':''}</p>`+
-        '<ol>'+snapshot.items.map(row=>`<li>${row.id===selected?'<strong>提名来源</strong> · ':''}<a href="${esc(sourceLink(row))}" target="_blank" rel="noopener noreferrer">${esc(row.id)} · ${esc(row.title)}</a>
+        drugGroupSummary(snapshot.items)+'<ol>'+snapshot.items.map(row=>`<li>${row.id===selected?'<strong>提名来源</strong> · ':''}<a href="${esc(sourceLink(row))}" target="_blank" rel="noopener noreferrer">${esc(row.id)} · ${esc(row.title)}</a>
           <p>${esc([row.sponsor,...row.phases,row.status,registryResultLabel(row.has_results)].filter(Boolean).join(' · '))}</p>
           <p>登记干预 · ${esc(row.interventions.join(' / ') || '未披露')}</p></li>`).join('')+
         '</ol><button class="btn sm" type="button">下载这批候选记录</button>';
@@ -180,6 +206,12 @@ function downloadOpportunityReport(snapshot, baseline, changes) {
       }
       if (changes.some(change=>change.kind==='本次未见')) lines.push('排序或本次取回范围可能影响可见记录，撤回状态须核对原登记。');
     }
+  }
+  const {groups,missing}=groupScreenedDrugs(snapshot.items);
+  lines.push('', '按类型及登记名称汇总的药物或生物制品', '干预类型未收录的试验数 '+missing);
+  for (const g of groups) {
+    lines.push(g.name+' · '+g.type+' · '+g.trials.size+' 项试验');
+    for (const {row,arms} of g.trials.values()) lines.push(row.id+' · 关联组别 '+([...arms].join(' / ') || '登记未列明'));
   }
   lines.push('', '候选试验（'+snapshot.items.length+' 条）');
   for (const row of snapshot.items) {
@@ -251,6 +283,7 @@ function renderDiscovery() {
       ${changes.length ? changes.map(change=>`<details><summary>${esc(change.kind)} · ${esc(change.id)} · ${esc(change.title)}</summary>
         <a href="${esc(sourceLink({id:change.id}))}" target="_blank" rel="noopener noreferrer">查看试验登记</a>
         ${(change.fields || []).map(f=>`<p>${esc(f.label)}：${esc(f.previous || '未披露')} → ${esc(f.current || '未披露')}</p>`).join('')}</details>`).join('') : '<p>两次取回的候选记录和登记字段一致。</p>'}</section>` : ''}
+      ${drugGroupSummary(snapshot.items)}
       ${screeningComparison(snapshot.items)}
       ${snapshot.items.map((r,i)=>`<article class="card"><h3><a href="${esc(sourceLink(r))}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a></h3>
       <p>${esc([r.id,r.sponsor,r.phases.join(' / '),r.status].filter(Boolean).join(' · '))}</p>
