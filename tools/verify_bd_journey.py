@@ -115,7 +115,16 @@ def replay(url, browser):
     clinical.route("**/api/public-events?**", rights_disclosure)
     nomination.get_by_text("核查目标地区的公开权益披露").click()
     nomination.locator("[data-rights-region]").fill("Synthetic territory")
-    nomination.locator("[data-lookup-rights]").click()
+    def evidence_search(route):
+        source = route.request.post_data_json["source"]
+        items = [{"id": record["id"], "detail": "Synthetic status", "has_results": True}] if source == "trials" else []
+        route.fulfill(json={"items": items, "total": len(items)})
+    clinical.route("**/api/research/search", evidence_search)
+    nomination.locator("[data-check-candidate]").click()
+    summary = nomination.locator("[data-candidate-check]")
+    expect(summary).to_contain_text("目标地区命中 1 条")
+    expect(summary).to_contain_text("登记结果 · 1 项终点记录")
+    expect(summary).to_contain_text("PubMed 命中 0 条")
     nomination.locator("[data-filing-history] summary").click()
     expect(nomination.locator("[data-filing-history] li")).to_have_count(2)
     expect(nomination.locator("[data-filing-history] li").first).to_contain_text("Wider region")

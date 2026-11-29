@@ -276,14 +276,17 @@ function bindRightsLookup(form) {
   const region=form.querySelector('[data-rights-region]');
   const panel=form.querySelector('[data-rights-findings]');
   const asset=form.elements.asset;
+  const combined=form.querySelector('[data-check-candidate]');
+  const summary=form.querySelector('[data-candidate-check]');
   let revision=0;
   function invalidate() {
     revision++;
     panel.replaceChildren();
+    summary.replaceChildren();
   }
   asset.addEventListener('input',invalidate);
   region.addEventListener('input',invalidate);
-  lookup.onclick=async()=>{
+  async function lookupRights() {
     invalidate();
     const version=revision;
     const label=asset.value.trim(), territory=region.value.trim();
@@ -326,7 +329,30 @@ function bindRightsLookup(form) {
           message.textContent='公开条款和出处已加入提名草稿。';
         };
       }
+      return data;
     } catch (error) {if (version===revision) panel.textContent='归档读取失败：'+error.message;}
+  }
+  lookup.onclick=lookupRights;
+  combined.onclick=async()=>{
+    const id=combined.dataset.checkCandidate;
+    if (!asset.value.trim() || !region.value.trim()) {
+      summary.textContent='请先填写资产名称与目标地区。';return;
+    }
+    const rightsRequest=lookupRights(), version=revision;
+    combined.disabled=true;
+    summary.textContent='正在核查试验登记、关联文献和目标地区权益…';
+    try {
+      const [rights,evidence]=await Promise.all([rightsRequest,checkTrialEvidence(id,api)]);
+      if (!summary.isConnected || revision!==version) return;
+      const rightsAction=!rights?'权益归档读取失败，需重新核查。':rights.total
+        ? `目标地区命中 ${rights.total} 条已核对的 SEC 披露。请检查下方原件、修订和仍待确认的签约权限。`
+        : '当前资产及地区标签未命中已核对的 SEC 条款。请核对资产别名、覆盖该地区的协议及权利方书面说明。';
+      summary.innerHTML=`<h4>${esc(asset.value.trim())} · ${esc(region.value.trim())} · 提名前核查</h4>
+        <p><a href="${esc(sourceLink({id}))}" target="_blank" rel="noopener noreferrer">${esc(id)}</a> · ${esc(fmtDate(evidence.checked))}</p>
+        <ul>${evidence.lines.map(line=>'<li>'+esc(line)+'</li>').join('')}</ul>
+        <p>${esc(rightsAction)}</p><ul>${evidence.actions.map(action=>'<li>'+esc(action)+'</li>').join('')}</ul>`;
+    } catch (error) {if (revision===version) summary.textContent='临床核查未完成：'+error.message;}
+    finally {combined.disabled=false;}
   };
 }
 
@@ -787,6 +813,8 @@ function renderDiscovery() {
       <label>提名理由及证据依据<textarea required maxlength="3000" name="rationale"></textarea></label>
       <details><summary>核查目标地区的公开权益披露</summary>
         <label>归档地区名称<input data-rights-region maxlength="120" placeholder="例如 墨西哥"></label>
+        <button type="button" data-check-candidate="${esc(r.id)}">联合核查临床证据与地区权益</button>
+        <div data-candidate-check aria-live="polite"></div>
         <button type="button" data-lookup-rights>按本资产和地区核查 SEC 披露</button>
         <div data-rights-findings aria-live="polite"></div></details>
       ${nominationFields.map(([key,label,required])=>`<label>${label}${required?'':'（可选）'}<textarea name="${key}" maxlength="${key.endsWith('reference')?1000:3000}" ${required?'required':''}></textarea></label>`).join('')}
