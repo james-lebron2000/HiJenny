@@ -17,3 +17,21 @@ test('track outstanding receipts independently of newer plans and signed decisio
   data.reviews.push({entity_id:'r1',event_id:'review2'});
   assert.match(tasks(data)[1].label,/新增复核/);
 });
+
+test('decision export follows frozen links and rejects missing reviews',()=>{
+  const scripts=['validation-plan.js','validation-decision.js'].map(file=>
+    readFileSync(join(__dirname,'../web',file),'utf8')).join('\n');
+  const exportDecision=runInNewContext(scripts+'\ndecisionReport');
+  const event=(id,parent,after)=>({event_id:id,entity_id:parent,actor:'reviewer',ts:'2026-11-30',after});
+  const data={
+    versions:[event('new-plan','asset',{version:2,question:'later question'}),event('plan','asset',{version:1,question:'original question'})],
+    results:[event('result','plan',{observations:'original observation'})],
+    reviews:[event('later','result',{reasoning:'later dissent'}),event('first','result',{reasoning:'original review'})]
+  };
+  const decision=event('decision','result',{review_ids:['first'],previous:{},updated:{}});
+  const report=exportDecision(data,'project1',decision);
+  for(const included of ['project1','original question','original observation','original review']) assert.ok(report.includes(included));
+  assert.doesNotMatch(report,/later question|later dissent/);
+  data.reviews[1].entity_id='unrelated';
+  assert.throws(()=>exportDecision(data,'project1',decision),/记录不完整/);
+});

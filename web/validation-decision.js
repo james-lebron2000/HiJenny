@@ -3,6 +3,32 @@
 const decisionPositions={product_profile:'目标产品特征',asset_risk:'资产风险',deal_assumptions:'交易假设',next_milestone:'下一开发里程碑'};
 const decisionActions={negotiate:'继续谈判',adjust:'调整条件',develop:'进入开发',verify:'补充验证',terminate:'终止'};
 
+function decisionReport(data, projectId, decision) {
+  const d=decision.after;
+  const result=data.results.find(event=>event.event_id===decision.entity_id);
+  const plan=result && data.versions.find(event=>event.event_id===result.entity_id);
+  const reviews=d.review_ids.map(id=>data.reviews.find(event=>event.event_id===id && event.entity_id===decision.entity_id));
+  if (!plan || !reviews.length || reviews.some(review=>!review)) {
+    throw new Error('决定引用的记录不完整，请刷新项目后再下载。');
+  }
+  const record=event=>[event.event_id,event.actor,event.ts].join(' · ');
+  const fields=(labels,values)=>labels.map(([key,label])=>label+'：'+values[key]);
+  const r=result.after;
+  return [
+    'HiJenny 内部资产评审记录', '项目：'+projectId,
+    '负责人决定 v'+d.version+' · '+decisionActions[d.action],record(decision),
+    '签署负责人：'+d.signer,'签署凭据位置：'+d.signed_reference,'决定理由：'+d.reason,
+    '', '冻结方案 v'+plan.after.version,record(plan),...fields(validationFields,plan.after),
+    '', '验证结果',record(result),'资料截止：'+r.data_cutoff,...fields(resultFields,r),
+    '结果初判：'+validationOutcomes[r.outcome],'预定行动：'+r.planned_action,
+    '', '签决时引用的复核意见',
+    ...reviews.flatMap(review=>[record(review),reviewAssessments[review.after.assessment],
+      '核对凭据：'+review.after.reference,'复核理由：'+review.after.reasoning]),
+    '', '判断变更',...Object.entries(decisionPositions).flatMap(([key,label])=>
+      [label,'决定前：'+d.previous[key],'决定后：'+d.updated[key]]),''
+  ].join('\n');
+}
+
 function validationDecisionHtml(data) {
   const reviewed=data.results.filter(r=>data.reviews.some(v=>v.entity_id===r.event_id));
   const latest=data.decisions[0]?.after;
@@ -12,7 +38,7 @@ function validationDecisionHtml(data) {
       <p>签署凭据 · ${esc(d.signed_reference)}<br>登记 · ${esc(e.actor)} · ${esc(fmtDate(e.ts))}<br>决定理由 · ${esc(d.reason)}</p>
       <p>结果编号 · ${esc(e.entity_id)}</p>
       ${data.reviews.filter(r=>d.review_ids.includes(r.event_id)).map(resultReviewLine).join('')}
-      <dl>${Object.entries(decisionPositions).map(([key,label])=>`<dt>${label}</dt><dd>决定前 · ${esc(d.previous[key])}<br>决定后 · ${esc(d.updated[key])}</dd>`).join('')}</dl></details>`;
+      <dl>${Object.entries(decisionPositions).map(([key,label])=>`<dt>${label}</dt><dd>决定前 · ${esc(d.previous[key])}<br>决定后 · ${esc(d.updated[key])}</dd>`).join('')}</dl><button type="button" class="btn" data-decision-report="${esc(e.event_id)}">下载本版内部评审记录</button><p role="status"></p></details>`;
   }).join('');
   const form=data.can_edit && reviewed.length ? `<form data-decision-editor>
     <p>按负责人已签署的原件登记决定。请核对所选回执的全部复核意见。</p>
@@ -27,6 +53,22 @@ function validationDecisionHtml(data) {
 }
 
 function bindDecisionEditor(host,data,projectId,onChange) {
+  for (const button of host.querySelectorAll('[data-decision-report]')) {
+    button.onclick=()=>{
+      try {
+        const event=data.decisions.find(item=>item.event_id===button.dataset.decisionReport);
+        const report=decisionReport(data,projectId,event);
+        const url=URL.createObjectURL(new Blob([report],{type:'text/plain;charset=utf-8'}));
+        const link=document.createElement('a');
+        link.href=url;
+        link.download='HiJenny-内部评审-v'+event.after.version+'-'+event.event_id+'.txt';
+        link.click();
+        setTimeout(()=>URL.revokeObjectURL(url),1000);
+      } catch (error) {
+        button.nextElementSibling.textContent=error.message;
+      }
+    };
+  }
   const form=host.querySelector('[data-decision-editor]');
   if (!form) return;
   const selectedReviews=()=>data.reviews.filter(r=>r.entity_id===form.elements.result_id.value);
