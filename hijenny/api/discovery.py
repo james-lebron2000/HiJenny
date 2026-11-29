@@ -274,7 +274,22 @@ _STAGE_MATERIALS = {
 }
 
 
-def nomination_questions(record):
+RightsRoute = Literal["sublicense", "assignment", "reversion"]
+
+_RIGHTS_REQUESTS = {
+    "sublicense": ("再许可", "请说明拟授予的再许可范围、适用条件及须由谁同意。",
+                  ["现行上游协议中适用于拟议买方的再许可条款及修订",
+                   "列明资产、地域、适应症和拟授权益的附件，以及适用的书面同意或豁免"]),
+    "assignment": ("权益转让", "请说明拟转让的合同权益、现持有人、承接方和生效条件。",
+                   ["现行合同的转让、通知及同意条款，附拟转让的资产与地区清单",
+                    "证明现持有人承接权益的生效文书；本次交易所需的同意、通知及未满足条件"]),
+    "reversion": ("终止与回转", "请说明原许可是否已终止、涉及哪些资产和地区，以及哪些权益已经回转。",
+                  ["生效的终止或回转文书、通知及列明资产和地区的附件",
+                   "回转后保留的再许可、持续义务及现行权利方对可授权益的书面确认"]),
+}
+
+
+def nomination_questions(record, rights_route: RightsRoute | None = None):
     nomination = record.get("nomination")
     if not nomination:
         return []
@@ -297,7 +312,7 @@ def nomination_questions(record):
         material = _STAGE_MATERIALS.get(phase)
         if material and material not in validation_docs:
             validation_docs.append(material)
-    return [
+    drafts = [
         QuestionDraft(dedup_key="nomination:rights", source="nomination", owner=Owner.LEGAL,
                       priority=Priority.HIGH, category="权益",
                       question=f"就 {asset}，{rights_request}请列明现有授权和第三方同意要求。",
@@ -310,6 +325,14 @@ def nomination_questions(record):
                                 "。需回应的反对理由："+nomination["counterargument"],
                       required_documents=validation_docs)
     ]
+    if rights_route:
+        category, question, documents = _RIGHTS_REQUESTS[rights_route]
+        drafts.append(QuestionDraft(
+            dedup_key=f"nomination:rights:{rights_route}", source="nomination", owner=Owner.LEGAL,
+            priority=Priority.HIGH, category=category, question=f"就 {asset}，{question}",
+            rationale=f"核对买方拟评估的{category}路径。买方目标：{rights}。待核限制：{gap}。",
+            required_documents=documents))
+    return drafts
 
 
 class TrialArm(BaseModel):

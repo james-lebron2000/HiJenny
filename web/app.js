@@ -714,7 +714,7 @@ function overviewHtml(data) {
   <section class="card" id="decision-next" aria-live="polite">正在核对项目决策进度…</section>
   ${opportunityOrigin(project.meta?.opportunity)}
   ${project.meta?.opportunity?.nomination && state.projectPermissions?.edit!==false ?
-    '<section class="card"><button type="button" class="btn" id="nomination-questions">准备或打开首轮卖方问题</button><div aria-live="polite"></div></section>' : ''}
+    '<section class="card"><label>本轮拟核查的权益路径<select id="rights-route"><option value="">先核查总体授权范围</option><option value="sublicense">再许可</option><option value="assignment">权益转让</option><option value="reversion">终止与回转</option></select></label><button type="button" class="btn" id="nomination-questions">准备或打开首轮卖方问题</button><div aria-live="polite"></div></section>' : ''}
   <details class="card" id="validation-plan"><summary>首项研发验证与交易决定</summary><div aria-live="polite"></div></details>
   ${project.meta?.opportunity?.screened_count ? `<section class="card"><button class="btn" id="project-screening">查看提名时的候选试验（${esc(project.meta.opportunity.screened_count)}）</button><div aria-live="polite"></div></section>` : ''}
   <div class="ov-hero">
@@ -828,9 +828,11 @@ async function renderOverview(seq) {
       const project=encodeURIComponent(data.project.project_id);
       prepare.disabled=true;
       try {
-        const response=await api('/api/projects/'+project+'/nomination-questions',jsonOptions('POST',{}));
+        const route=$('#rights-route').value;
+        const query=route?'?rights_route='+encodeURIComponent(route):'';
+        const response=await api('/api/projects/'+project+'/nomination-questions'+query,jsonOptions('POST',{}));
         prepare.nextElementSibling.innerHTML=response.questions.map(q=>
-          `<p><a href="#/followup?project=${project}&question=${encodeURIComponent(q.question_id)}">${esc(q.category)} · ${esc(q.question)}</a></p>`).join('');
+          `<p><a href="#/followup?project=${project}&question=${encodeURIComponent(q.question_id)}">${esc(q.category)} · ${esc(q.question)}</a></p><ul>${q.required_documents.map(doc=>`<li>${esc(doc)}</li>`).join('')}</ul>`).join('');
       } catch (error) {prepare.nextElementSibling.textContent=error.message;}
       finally {prepare.disabled=false;}
     };

@@ -472,7 +472,9 @@ def replay(url, browser):
     partner_id = parse_qs(urlsplit(bd.url).fragment.split("?", 1)[1])["project"][0]
     repeated = bd.request.post(url+"/api/projects", data=intake.value.post_data_json)
     assert repeated.ok and repeated.json()["project"]["project_id"] == partner_id
+    bd.locator("#rights-route").select_option("reversion")
     bd.locator("#nomination-questions").click()
+    expect(bd.locator("#nomination-questions + div")).to_contain_text("回转后保留的再许可")
     expect(bd.locator("#nomination-questions + div")).to_contain_text("Synthetic preclinical asset")
     questions = bd.request.post(f"{url}/api/projects/{partner_id}/nomination-questions").json()["questions"]
     assert any("可开发性" in doc for q in questions for doc in q["required_documents"])

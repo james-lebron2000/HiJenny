@@ -36,7 +36,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from hijenny import config, exports, pipeline, reporting, store
 from sqlalchemy import text
-from hijenny.api.discovery import CandidateReviewSnapshot, Nomination
+from hijenny.api.discovery import CandidateReviewSnapshot, Nomination, RightsRoute
 from hijenny.api.org_scope import PrivateProjectCachePolicy, check_project_role, gateway_user, project_grants, request_org, require_project, review_actor
 from hijenny.parse_coverage import pdf_review_ranges
 from hijenny import diligence
@@ -1627,11 +1627,11 @@ def create_app() -> FastAPI:
 
     # -- Exports ------------------------------------------------------------
     @project_api.post("/api/projects/{project_id}/nomination-questions")
-    def prepare_nomination_questions(project_id: str):
+    def prepare_nomination_questions(project_id: str, rights_route: RightsRoute | None = None):
         with store.session_scope() as session:
             session.execute(text("BEGIN IMMEDIATE"))
             project = _project_or_404(session, project_id)
-            drafts = nomination_questions(project["meta"].get("opportunity") or {})
+            drafts = nomination_questions(project["meta"].get("opportunity") or {}, rights_route)
             if not drafts:
                 raise HTTPException(409, "本项目尚无候选提名记录。")
             existing = {q["dedup_key"]: q for q in store.list_questions(session, project_id)}

@@ -214,6 +214,18 @@ def test_nomination_questions_preserve_review_and_scope(tmp_path, monkeypatch):
     repeated = client.post(url, headers=headers).json()["questions"]
     assert [q["question_id"] for q in questions] == [q["question_id"] for q in repeated]
     assert repeated[0]["question"] == "Human revised question"
+    route_ids = set()
+    for route, label in [("sublicense", "再许可"), ("assignment", "权益转让"), ("reversion", "终止与回转")]:
+        request_url = f"{url}?rights_route={route}"
+        packet = client.post(request_url, headers=headers).json()["questions"]
+        assert packet[:2] == repeated
+        extra = packet[2]
+        assert extra["category"] == label and len(extra["required_documents"]) == 2
+        assert extra["status"] == "draft" and "Secret target" not in extra["question"]
+        assert client.post(request_url, headers=headers).json()["questions"][2] == extra
+        route_ids.add(extra["question_id"])
+    assert len(route_ids) == 3
+    assert client.post(f"{url}?rights_route=unknown", headers=headers).status_code == 422
 
 
 def test_meeting_packet_requests_phase_specific_evidence_and_amendments():
