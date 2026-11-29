@@ -53,10 +53,12 @@ def replay(url, browser):
               "conditions": ["ulcerative colitis"], "has_results": True, "interventions": ["Synthetic asset"], "status": "COMPLETED"}
     bd.route("**/api/discovery/screen", lambda route: route.fulfill(json={
         "items": [record], "retrieved": "2026-11-30T00:00:00Z", "total": 21, "cursor": "next-page"}))
-    bd.goto(url + "/#/discovery")
-    bd.get_by_text("从一句话拟定检索条件").click()
-    bd.locator("#screen-intent").fill("考虑溃疡性结肠炎或克罗恩病，希望取得中国权益")
-    bd.locator("#suggest-terms").click()
+    bd.goto(url + "/#/home")
+    buyer_description = "考虑溃疡性结肠炎或克罗恩病，希望取得中国权益"
+    bd.locator("#home-buyer-intent textarea").fill(buyer_description)
+    bd.locator("#home-buyer-intent button").click()
+    expect(bd.locator("#screen-intent")).to_have_value(buyer_description)
+    assert bd.url.endswith("#/discovery?start=buyer")
     for box in bd.locator("#suggested-terms [data-term]").all():
         box.check()
     bd.locator('[data-join="condition"]').select_option("OR")

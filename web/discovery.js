@@ -9,8 +9,8 @@ function suggestScreenTerms(description) {
     [/乳腺癌|breast cancer/i,'breast cancer'],[/黑色素瘤|melanoma/i,'melanoma'],
     [/胰腺癌|pancreatic cancer/i,'pancreatic cancer'],[/多发性骨髓瘤|multiple myeloma/i,'multiple myeloma'],
     [/类风湿(?:性)?关节炎|rheumatoid arthritis/i,'rheumatoid arthritis'],
-    [/溃疡性结肠炎|ulcerative colitis/i,'ulcerative colitis'],
-    [/克罗恩病|crohn['’]?s? disease/i,"Crohn's disease"],
+    [/溃疡性结肠炎|潰瘍性大腸炎|ulcerative colitis/i,'ulcerative colitis'],
+    [/克罗恩病|クローン病|crohn['’]?s? disease/i,"Crohn's disease"],
     [/特应性皮炎|atopic dermatitis/i,'atopic dermatitis'],
     [/2\s*型糖尿病|二型糖尿病|type 2 diabetes/i,'type 2 diabetes'],
     [/慢性肾(?:脏)?病|chronic kidney disease/i,'chronic kidney disease'],
@@ -689,10 +689,11 @@ function renderDiscovery() {
   const requested = hashParams().get('snapshot');
   const sharedProject=hashParams().get('reviewProject');
   const trigger=hashParams().get('event');
+  const buyerStart=hashParams().get('start')==='buyer';
   let startingOrigin=null;
   const snapshots = history();
   let sharedOriginal=null;
-  let snapshot = sharedProject ? null : requested ? snapshots.find(row => row.id === requested) : trigger ? null : snapshots[0];
+  let snapshot = sharedProject ? null : requested ? snapshots.find(row => row.id === requested) : (trigger || buyerStart) ? null : snapshots[0];
   setView(`<section class="research-home" id="opportunities"><h1>筛选候选资产与潜在伙伴</h1>
     <details class="card"><summary>从一句话拟定检索条件</summary>
       <label>想寻找怎样的资产？<textarea id="screen-intent" maxlength="2000" placeholder="例如：想找奥希替尼治疗后伴脑转移的 EGFR 突变非小细胞肺癌资产，了解中国权益。"></textarea></label>
@@ -740,6 +741,13 @@ function renderDiscovery() {
   };
   intent.oninput=()=>{suggestionVersion++;suggestions.replaceChildren();};
   $('#suggest-terms',root).onclick=()=>{suggestionVersion++;showTerms(suggestScreenTerms(intent.value));};
+  if (buyerStart) {
+    intent.closest('details').open=true;
+    intent.value=state.buyerIntentDraft;
+    state.buyerIntentDraft='';
+    if (intent.value) showTerms(suggestScreenTerms(intent.value));
+    else intent.focus();
+  }
   function showTerms(terms) {
     if (!terms.length) {
       suggestions.textContent='未识别适应症或人群词，请在下方直接填写公开检索条件。';

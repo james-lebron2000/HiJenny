@@ -240,10 +240,17 @@ async function renderHome() {
     en:['Public case · evaluating NX-13 for China','Both 90% confidence intervals for the phase 2 primary endpoint comparisons with placebo included zero. An exclusive regional licence was previously disclosed. The buyer needs to review clinical benefit and establish who can grant rights today.','Review trial results','Trace the China licence disclosures','Start a screen from this trial'],
     ja:['公開事例 · NX-13 の中国導入評価','第II相試験の主要評価項目では、両用量群とプラセボ群との差の90%信頼区間がゼロを含みました。中国での独占ライセンスの開示があり、価格提示には臨床的利益と現在の契約権限の確認が必要です。','登録結果を確認','中国の権利開示を確認','この試験から候補を検索']
   }[lang];
+  const intentCopy={
+    zh:['描述团队想引进的资产','例如：寻找溃疡性结肠炎或克罗恩病资产，已有初步人体数据，希望取得中国开发权益。','拟定候选检索条件'],
+    en:['Describe the asset your team is seeking','For example: a treatment for ulcerative colitis or Crohn’s disease with early human data and development rights in China.','Prepare a candidate search'],
+    ja:['導入したい資産の条件','例：ヒトでの初期データがある潰瘍性大腸炎またはクローン病の治療薬。中国での開発権を希望。','候補の検索条件を作成']
+  }[lang];
   const caseResult='636a20680aafc0ae11e3325e81a1757041956371531c3f3400536712c23769d0';
   setView(`<section class="research-home task-home" lang="${lang}">
     <header><h1>${copy.title}</h1><nav aria-label="Language">${[['zh','中文'],['en','English'],['ja','日本語']].map(([code,name])=>
       `<a href="#/home?${esc(new URLSearchParams({lang:code,...navigation}).toString())}" lang="${code}" ${lang===code?'aria-current="page"':''}>${name}</a>`).join(' · ')}</nav></header>
+    <form class="card" id="home-buyer-intent"><label>${intentCopy[0]}<textarea name="description" rows="2" maxlength="2000" required placeholder="${intentCopy[1]}"></textarea></label>
+      <button type="submit" class="btn primary">${intentCopy[2]}</button></form>
     <section class="card home-evidence"><h2>${evidence.heading}</h2>
     <form id="home-asset-search"><label>${evidence.label}<input name="asset" type="search" required maxlength="400" value="${esc(asset)}"></label>
     <label>${evidence.cutoff}<input name="as_of" type="date" value="${esc(cutoff || '')}"></label><button class="btn primary">${evidence.search}</button></form>
@@ -257,6 +264,13 @@ async function renderHome() {
     <div class="task-groups">${copy.groups.map(([role,first,second],i)=>`<section class="card"><h2>${role}</h2>
       <a href="#/${homeRoutes[i][0]}">${first}</a><a href="#/${homeRoutes[i][1]}">${second}</a></section>`).join('')}</div>
     <a class="btn" href="#/pilot?lang=${lang}">${copy.sample}</a></section>`);
+  $('#home-buyer-intent').onsubmit=event=>{
+    event.preventDefault();
+    const input=event.currentTarget.elements.description;
+    if (!input.value.trim()) {input.focus();return;}
+    state.buyerIntentDraft=input.value.trim();
+    location.hash='#/discovery?start=buyer';
+  };
   const form=$('#home-asset-search'), output=$('#home-evidence-results');
   form.onsubmit=event=>{
     event.preventDefault();

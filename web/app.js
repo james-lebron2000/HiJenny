@@ -27,6 +27,7 @@ const VERIFICATION_CLASS = {
 };
 
 const state = {
+  buyerIntentDraft: '',
   view: 'projects',
   projectId: null,
   project: null,
