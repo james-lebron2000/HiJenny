@@ -369,7 +369,10 @@ function bindRightsLookup(form) {
           const original=new Set(evidence.papers.map(p=>p.id));
           papers.innerHTML=`<p>资产文献检索式 · ${esc(response.effective_query || query)} · 命中 ${esc(response.total)} 条，展示 ${response.items.length} 条。请核对研究对象与登记编号后再引用为本试验结果。</p>`+
             response.items.map(p=>`<p><a href="${esc(sourceLink(p))}" target="_blank" rel="noopener noreferrer">PMID ${esc(p.id)} · ${esc(p.title)}</a>
-              ${original.has(p.id)?' · 同时出现在本次登记号检索结果中':''}</p>${publicationNotices(p)}`).join('');
+              ${original.has(p.id)?' · 同时出现在本次登记号检索结果中':''}<br>
+              ${p.registered_trials?.length ? 'PubMed 元数据关联试验 · '+p.registered_trials.map(nct=>
+                `<a href="${esc(sourceLink({id:nct}))}" target="_blank" rel="noopener noreferrer">${esc(nct)}</a>`+(nct===id?'（本次候选试验）':'')).join(' / ')
+                : 'PubMed 元数据未列 ClinicalTrials.gov 登记号'}</p>${publicationNotices(p)}`).join('');
         } catch (error) {if (run===sequence) papers.textContent='资产文献补查失败：'+error.message;}
         finally {if (run===sequence) search.disabled=false;}
       };

@@ -2,6 +2,18 @@
 import re
 
 
+def registered_trials(citation):
+    ids = []
+    for bank in citation.findall("Article/DataBankList/DataBank"):
+        if bank.findtext("DataBankName", "").strip().casefold() != "clinicaltrials.gov":
+            continue
+        for entry in bank.findall("AccessionNumberList/AccessionNumber"):
+            identifier = (entry.text or "").strip().upper()
+            if re.fullmatch(r"NCT[0-9]{8}", identifier) and identifier not in ids:
+                ids.append(identifier)
+    return ids
+
+
 def publication_notices(citation, publication_types):
     relations = {
         "RetractionIn": "本文已有撤稿通知", "RetractionOf": "本记录是撤稿通知，所涉原文",

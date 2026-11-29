@@ -15,7 +15,7 @@ from urllib.request import Request, urlopen
 
 if __package__ in (None, ""):
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from hijenny.publication import publication_notices
+from hijenny.publication import publication_notices, registered_trials
 from tools import nmpa, orange_book
 
 ROOT = Path(__file__).resolve().parents[1] / "data/public"
@@ -183,10 +183,7 @@ def publication_links(trial, root):
     for article in root.findall("PubmedArticle"):
         citation = article.find("MedlineCitation")
         pmid = citation.findtext("PMID")
-        banks = citation.findall("Article/DataBankList/DataBank")
-        registry_link = any(bank.findtext("DataBankName") == "ClinicalTrials.gov" and
-                   nct in [entry.text for entry in bank.findall("AccessionNumberList/AccessionNumber")]
-                   for bank in banks)
+        registry_link = nct in registered_trials(citation)
         title = "".join(citation.find("Article/ArticleTitle").itertext()).strip()
         field = "论文登记关联"
         if not registry_link:

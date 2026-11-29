@@ -7,7 +7,7 @@ from xml.etree import ElementTree
 
 import httpx
 from hijenny.asset_names import chinese_search_name
-from hijenny.publication import publication_notices
+from hijenny.publication import publication_notices, registered_trials
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -77,7 +77,7 @@ async def pubmed(client, query):
                                 for node in author.findall("AffiliationInfo/Affiliation")]
                 author_affiliations.append(list(dict.fromkeys(filter(None, affiliations))))
         publication_types = [node.text for node in article.findall("PublicationTypeList/PublicationType") if node.text]
-        items.append({"notices": publication_notices(citation, publication_types), "publication_types": publication_types, "authors": authors, "author_affiliations": author_affiliations, "id": pmid, "title": "".join(title.itertext()) if title is not None else pmid,
+        items.append({"registered_trials": registered_trials(citation), "notices": publication_notices(citation, publication_types), "publication_types": publication_types, "authors": authors, "author_affiliations": author_affiliations, "id": pmid, "title": "".join(title.itertext()) if title is not None else pmid,
                       "date": " ".join(date.split()), "detail": article.findtext("Journal/Title", ""),
                       "passages": passages, "url": f"https://pubmed.ncbi.nlm.nih.gov/{pmid}/"})
     return int(search["count"]), items

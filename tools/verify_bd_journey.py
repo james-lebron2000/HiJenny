@@ -119,7 +119,7 @@ def replay(url, browser):
         source = route.request.post_data_json["source"]
         items = [{"id": record["id"], "detail": "Synthetic status", "has_results": True}] if source == "trials" else []
         if source == "pubmed" and route.request.post_data_json["query"] == "Synthetic asset":
-            items = [{"id": "12345", "title": "Synthetic related study"}]
+            items = [{"id": "12345", "title": "Synthetic related study", "registered_trials": ["NCT00000002"]}]
         route.fulfill(json={"items": items, "total": len(items)})
     clinical.route("**/api/research/search", evidence_search)
     nomination.locator("[data-check-candidate]").click()
@@ -129,7 +129,8 @@ def replay(url, browser):
     expect(summary).to_contain_text("PubMed 命中 0 条")
     summary.locator("[data-search-asset-papers]").click()
     expect(summary.locator("[data-asset-papers]")).to_contain_text("命中 1 条")
-    expect(summary.locator("[data-asset-papers] a")).to_have_attribute("href", "https://pubmed.ncbi.nlm.nih.gov/12345/")
+    expect(summary.locator("[data-asset-papers] a").first).to_have_attribute("href", "https://pubmed.ncbi.nlm.nih.gov/12345/")
+    expect(summary.get_by_role("link", name="NCT00000002")).to_have_attribute("href", "https://clinicaltrials.gov/study/NCT00000002")
     nomination.locator("[data-filing-history] summary").click()
     expect(nomination.locator("[data-filing-history] li")).to_have_count(2)
     expect(nomination.locator("[data-filing-history] li").first).to_contain_text("Wider region")
