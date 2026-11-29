@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import text
 
 from hijenny import config, store
+from hijenny.schemas import Owner, Priority, QuestionDraft
 from hijenny.api.org_scope import check_project_role, project_grants, request_org
 from hijenny.asset_names import chinese_search_name
 
@@ -197,6 +198,34 @@ class Nomination(BaseModel):
             if bool(terms) != bool(reference):
                 raise ValueError("已披露或权利方确认的条款须同时填写内容和凭据位置。")
         return self
+
+
+def nomination_questions(record):
+    nomination = record.get("nomination")
+    if not nomination:
+        return []
+    asset = record["asset"]
+    trial = record["nct"]
+    rights = nomination.get("rights_needed", "")
+    gap = nomination.get("rights_unknown", "")
+    established = nomination.get("confirmed_terms")
+    rights_request = (
+        "请提供已书面沟通权益范围的适用条件、限制及最新有效版本。"
+        if established else "请说明哪些地区、适应症及开发、注册、商业化和再许可权益可以讨论。"
+    )
+    return [
+        QuestionDraft(dedup_key="nomination:rights", source="nomination", owner=Owner.LEGAL,
+                      priority=Priority.HIGH, category="权益",
+                      question=f"就 {asset}，{rights_request}请列明现有授权和第三方同意要求。",
+                      rationale=f"决定是否进入权益谈判。买方目标：{rights}。待核限制：{gap}。",
+                      required_documents=["可披露的授权链摘要或协议条款摘录，含版本及日期"]),
+        QuestionDraft(dedup_key="nomination:validation", source="nomination", owner=Owner.CLINICAL,
+                      priority=Priority.HIGH, category="首项验证",
+                      question=f"就 {asset} 与登记 {trial}，请确认涉及的研究组别、可供独立复核的资料、授权用途与交付日期。",
+                      rationale="决定能否启动首项验证。需取得的证据："+nomination["decision_evidence"]+
+                                "。需回应的反对理由："+nomination["counterargument"],
+                      required_documents=["按研究组别列出的资料目录和数据截止日", "独立复核的使用许可与交付范围"])
+    ]
 
 
 class TrialArm(BaseModel):

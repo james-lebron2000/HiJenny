@@ -156,3 +156,32 @@ def test_model_search_terms_validate_gateway_response(monkeypatch):
     with pytest.raises(HTTPException) as error:
         run('{"terms":[{"field":"rights","value":"China"}]}')
     assert error.value.status_code == 502
+
+
+def test_nomination_questions_preserve_review_and_scope(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from hijenny import config
+    from hijenny.api.main import create_app
+
+    store.configure(tmp_path / "meeting.db")
+    store.init_db()
+    seed = Opportunity(snapshot_id=uuid4(), retrieved="2026-11-30T00:00:00Z", criteria=Criteria(condition="test"),
+                       nct="NCT00000001", trial_title="Trial", asset="Asset", rationale="Signal",
+                       nomination=dict(counterargument="Internal risk", decision_evidence="Raw denominator",
+                                       rights_needed="Secret target", rights_unknown="Prior licenses"))
+    project = start_project(seed, "ORG_A")["project"]["project_id"]
+    monkeypatch.setattr(config, "REQUIRE_PROJECT_ROLE", True)
+    client = TestClient(create_app())
+    headers = {"X-Org-Id": "ORG_A", "X-Project-Role": "editor"}
+    url = f"/api/projects/{project}/nomination-questions"
+    assert client.post(url, headers={**headers, "X-Project-Role": "reader"}).status_code == 403
+    assert client.post(url, headers={**headers, "X-Org-Id": "ORG_B"}).status_code == 404
+    questions = client.post(url, headers=headers).json()["questions"]
+    assert len(questions) == 2 and all(q["status"] == "draft" for q in questions)
+    rights = questions[0]
+    assert "Secret target" in rights["rationale"] and "Secret target" not in rights["question"]
+    with store.session_scope() as session:
+        store.update_question(session, rights["question_id"], question="Human revised question")
+    repeated = client.post(url, headers=headers).json()["questions"]
+    assert [q["question_id"] for q in questions] == [q["question_id"] for q in repeated]
+    assert repeated[0]["question"] == "Human revised question"

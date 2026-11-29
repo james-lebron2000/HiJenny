@@ -708,6 +708,8 @@ function overviewHtml(data) {
 
   <section class="card" id="decision-next" aria-live="polite">正在核对项目决策进度…</section>
   ${opportunityOrigin(project.meta?.opportunity)}
+  ${project.meta?.opportunity?.nomination && state.projectPermissions?.edit!==false ?
+    '<section class="card"><button type="button" class="btn" id="nomination-questions">准备或打开首轮卖方问题</button><div aria-live="polite"></div></section>' : ''}
   <details class="card" id="validation-plan"><summary>首项研发验证与交易决定</summary><div aria-live="polite"></div></details>
   ${project.meta?.opportunity?.screened_count ? `<section class="card"><button class="btn" id="project-screening">查看提名时的候选试验（${esc(project.meta.opportunity.screened_count)}）</button><div aria-live="polite"></div></section>` : ''}
   <div class="ov-hero">
@@ -816,6 +818,17 @@ async function renderOverview(seq) {
     updateSidebarBadges();
     setView(overviewHtml(data));
     bindValidationPlan($('#validation-plan'),state.projectId,data.project.meta?.opportunity,data.project.phase);
+    const prepare=$('#nomination-questions');
+    if (prepare) prepare.onclick=async()=>{
+      const project=encodeURIComponent(data.project.project_id);
+      prepare.disabled=true;
+      try {
+        const response=await api('/api/projects/'+project+'/nomination-questions',jsonOptions('POST',{}));
+        prepare.nextElementSibling.innerHTML=response.questions.map(q=>
+          `<p><a href="#/followup?project=${project}&question=${encodeURIComponent(q.question_id)}">${esc(q.category)} · ${esc(q.question)}</a></p>`).join('');
+      } catch (error) {prepare.nextElementSibling.textContent=error.message;}
+      finally {prepare.disabled=false;}
+    };
     bindProjectScreening($('#project-screening'),state.projectId,data.project.meta?.opportunity?.nct);
     const nav = $$('.nav-item[data-nav]');
     nav.forEach((btn) => btn.classList.toggle('active', btn.dataset.nav === 'overview'));

@@ -572,7 +572,7 @@ def create_app() -> FastAPI:
     from .public_events import router as public_events_router
     app.include_router(public_events_router)
     from .research import router as research_router
-    from .discovery import router as discovery_router
+    from .discovery import nomination_questions, router as discovery_router
     app.include_router(discovery_router)
     from .pilot import router as pilot_router
     app.include_router(pilot_router)
@@ -1389,6 +1389,20 @@ def create_app() -> FastAPI:
             return event
 
     # -- Exports ------------------------------------------------------------
+    @project_api.post("/api/projects/{project_id}/nomination-questions")
+    def prepare_nomination_questions(project_id: str):
+        with store.session_scope() as session:
+            session.execute(text("BEGIN IMMEDIATE"))
+            project = _project_or_404(session, project_id)
+            drafts = nomination_questions(project["meta"].get("opportunity") or {})
+            if not drafts:
+                raise HTTPException(409, "本项目尚无候选提名记录。")
+            existing = {q["dedup_key"]: q for q in store.list_questions(session, project_id)}
+            missing = [draft for draft in drafts if draft.dedup_key not in existing]
+            saved = store.save_questions(session, project_id, missing)
+            existing.update({q["dedup_key"]: q for q in saved["questions"]})
+            return {"questions": [existing[draft.dedup_key] for draft in drafts]}
+
     @project_api.get("/api/projects/{project_id}/exports/seller-reply.xlsx")
     def export_seller_reply(project_id: str):
         with store.session_scope() as session:

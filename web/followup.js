@@ -72,7 +72,7 @@ async function renderFollowup(seq) {
   const mayEdit = state.projectPermissions?.edit !== false;
   const mayRecord = mayEdit && (!data.gateway_identity_required || data.gateway_user);
   setView(`${queue}<section class="card bd"><div class="card-head"><h2>问题与来源</h2></div>
-    <p>${esc(q.question)}</p><a class="btn sm" href="#/valuation?project=${encodeURIComponent(project)}&question=${encodeURIComponent(id)}">评估此问题对交易估值的影响</a>${quote ? `<blockquote>${esc(quote.quote)} · ${evidenceLink(quote)}</blockquote>` : ''}<details><summary>查看关联证据（${sources.length}）</summary>${sources.map(e => '<p>'+evidenceLink(e)+'</p>').join('')}</details></section>
+    <p>${esc(q.question)}</p>${q.source==='nomination' ? `<p>内部判断依据 · ${esc(q.rationale)}</p><p>所需材料 · ${esc(q.required_documents.join('；'))}</p>` : ''}<a class="btn sm" href="#/valuation?project=${encodeURIComponent(project)}&question=${encodeURIComponent(id)}">评估此问题对交易估值的影响</a>${quote ? `<blockquote>${esc(quote.quote)} · ${evidenceLink(quote)}</blockquote>` : ''}<details><summary>查看关联证据（${sources.length}）</summary>${sources.map(e => '<p>'+evidenceLink(e)+'</p>').join('')}</details></section>
     ${valuations.length?`<section class="card bd"><h2>此问题关联的本机估值版本（${valuations.length}）</h2>
     <ol>${valuations.map(v=>`<li><a href="#/valuation?${esc(new URLSearchParams({project,question:id,version:v.id}).toString())}">${esc(v.name)} · ${esc(fmtDate(v.created))}</a>
       <p>估值日 ${esc(v.asOf)} · 百万 ${esc(v.currency)} · 基准现值 ${esc(v.outputs[0].total.toLocaleString('zh-CN',{maximumFractionDigits:4}))}
