@@ -264,8 +264,6 @@ class Nomination(BaseModel):
 # Stage labels describe the registered study. They do not establish maturity for
 # a new indication or approval in the territory being negotiated.
 _STAGE_MATERIALS = {
-    "PRECLINICAL": "候选提名依据、可开发性评估摘要及独立复核记录",
-    "临床前": "候选提名依据、可开发性评估摘要及独立复核记录",
     "EARLY_PHASE1": "各剂量组的暴露、耐受性和剂量选择依据摘要",
     "PHASE1": "各剂量组的暴露、耐受性和剂量选择依据摘要",
     "PHASE2": "按拟议适应症及治疗线次分列的分析分母、终点定义和随访摘要",
@@ -306,21 +304,34 @@ def nomination_questions(record, rights_route: RightsRoute | None = None):
     rights_docs = ["可披露的授权链摘要或协议条款摘录，含版本及日期"]
     if nomination.get("public_terms") or established:
         rights_docs.append("原协议及历次修订的效力对照，注明当前适用的地域、保留权益及生效条件")
-    validation_docs = ["按研究组别列出的资料目录和数据截止日", "独立复核的使用许可与交付范围"]
     phases = (record.get("phase") or "").upper().replace(" ", "").split("/")
-    for phase in phases:
-        material = _STAGE_MATERIALS.get(phase)
-        if material and material not in validation_docs:
-            validation_docs.append(material)
+    if len(phases) == 1 and phases[0] in {"PRECLINICAL", "PRE-CLINICAL", "临床前"}:
+        validation_key = "nomination:candidate_validation"
+        validation_owner = Owner.TRANSLATIONAL
+        validation_request = "请提供支持候选提名的关键发现及反证，并说明哪些原始记录可供独立复核。"
+        validation_docs = [
+            "候选提名标准、候选物标识及带版本的可开发性评估摘要",
+            "与提名标准对应的已完成研究目录、原始报告位置、重复结果及不一致或缺失的发现",
+            "独立复核的授权范围、资料截止日与交付日期",
+        ]
+    else:
+        validation_key = "nomination:validation"
+        validation_owner = Owner.CLINICAL
+        validation_request = "请确认涉及的研究组别、可供独立复核的资料、授权用途与交付日期。"
+        validation_docs = ["按研究组别列出的资料目录和数据截止日", "独立复核的使用许可与交付范围"]
+        for phase in phases:
+            material = _STAGE_MATERIALS.get(phase)
+            if material and material not in validation_docs:
+                validation_docs.append(material)
     drafts = [
         QuestionDraft(dedup_key="nomination:rights", source="nomination", owner=Owner.LEGAL,
                       priority=Priority.HIGH, category="权益",
                       question=f"就 {asset}，{rights_request}请列明现有授权和第三方同意要求。",
                       rationale=f"决定是否进入权益谈判。买方目标：{rights}。待核限制：{gap}。",
                       required_documents=rights_docs),
-        QuestionDraft(dedup_key="nomination:validation", source="nomination", owner=Owner.CLINICAL,
+        QuestionDraft(dedup_key=validation_key, source="nomination", owner=validation_owner,
                       priority=Priority.HIGH, category="首项验证",
-                      question=f"就 {subject}，请确认涉及的研究组别、可供独立复核的资料、授权用途与交付日期。",
+                      question=f"就 {subject}，{validation_request}",
                       rationale="决定能否启动首项验证。需取得的证据："+nomination["decision_evidence"]+
                                 "。需回应的反对理由："+nomination["counterargument"],
                       required_documents=validation_docs)

@@ -222,6 +222,7 @@ class ReviewStatus(StrEnum):
 
 
 class Owner(StrEnum):
+    TRANSLATIONAL = "Translational Research"
     CLINICAL = "Clinical Development"
     SAFETY = "Safety / Pharmacovigilance"
     BIOSTATISTICS = "Biostatistics"

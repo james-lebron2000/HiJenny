@@ -119,7 +119,7 @@ const milestoneGuides={
 
 function milestoneStage(phase) {
   const normalized=String(phase || '').trim().toUpperCase().replace(/\s+/g,'');
-  return {PRECLINICAL:'preclinical','临床前':'preclinical',EARLY_PHASE1:'early',PHASE1:'early',
+  return {PRECLINICAL:'preclinical','PRE-CLINICAL':'preclinical','临床前':'preclinical',EARLY_PHASE1:'early',PHASE1:'early',
     PHASE2:'poc',PHASE3:'pivotal',PHASE4:'marketed'}[normalized] || '';
 }
 

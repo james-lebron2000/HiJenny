@@ -477,7 +477,10 @@ def replay(url, browser):
     expect(bd.locator("#nomination-questions + div")).to_contain_text("回转后保留的再许可")
     expect(bd.locator("#nomination-questions + div")).to_contain_text("Synthetic preclinical asset")
     questions = bd.request.post(f"{url}/api/projects/{partner_id}/nomination-questions").json()["questions"]
-    assert any("可开发性" in doc for q in questions for doc in q["required_documents"])
+    translational = next(q for q in questions if q["owner"] == "Translational Research")
+    assert "候选提名" in translational["question"]
+    assert any("可开发性" in doc for doc in translational["required_documents"])
+    expect(bd.locator("#nomination-questions + div")).to_contain_text("不一致或缺失的发现")
     bd.locator("#decision-next [data-next=plan]").click()
     expect(bd.locator("[data-plan-editor]")).to_contain_text("临床前 · 候选提名")
     expect(bd.locator("[data-plan-editor] [name=materials]")).to_have_value("Independent review of exposure data")

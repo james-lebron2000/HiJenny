@@ -13,7 +13,7 @@ const ACTIVE_FINDING_STATUSES = ['open', 'confirmed', 'needs_review'];
 const QUESTION_STATUSES = ['draft', 'reviewed', 'approved', 'sent', 'answered', 'closed', 'dismissed'];
 const REVIEW_STATUSES = ['pending', 'approved', 'edited', 'rejected'];
 const OWNERS = [
-  'Clinical Development', 'Safety / Pharmacovigilance', 'Biostatistics', 'Regulatory Affairs',
+  'Translational Research', 'Clinical Development', 'Safety / Pharmacovigilance', 'Biostatistics', 'Regulatory Affairs',
   'CMC / Manufacturing', 'IP / Legal', 'Commercial', 'Legal', 'Business Development',
 ];
 const DOC_STATUS_CLASS = {
