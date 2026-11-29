@@ -70,3 +70,12 @@ test('trial evidence check keeps partial results and follows posted results inde
   assert.ok(result.lines.includes('PubMed 读取失败'));
   assert.ok(!result.lines.some(line=>line.includes('命中 0')));
 });
+
+test('compare current primary outcomes without treating secondary, missing or ambiguous matches as concordant',()=>{
+  const compare=runInNewContext(readFileSync(join(__dirname,'../web/discovery.js'),'utf8')+'\ncomparePrimaryEndpoints');
+  const protocol=(measure,timeFrame)=>({measure,timeFrame});
+  const result=(title,timeFrame,type='PRIMARY')=>({title,timeFrame,type});
+  const rows=compare({registered_primary:[protocol(' PFS','1 year'),protocol('OS','12 months'),protocol('QoL','wk 4'),protocol('AE',''),protocol('AE','')],
+    outcomes:[result('pfs','1 YEAR'),result('OS','52 weeks'),result('QoL','wk 4','SECONDARY'),result('AE','wk 4'),result('Other','day 2')]});
+  assert.equal(rows.map(r=>r.finding).join('/'),'标题和观察期限文字一致/观察期限措辞不同/待人工配对/同名终点多项，需逐项核对/同名终点多项，需逐项核对/结果侧待人工配对');
+});

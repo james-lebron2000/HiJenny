@@ -173,6 +173,7 @@ def registry_result_snapshot(record, retrieved):
         "updated": status.get("lastUpdatePostDateStruct", {}).get("date"),
         "first_posted": status.get("resultsFirstPostDateStruct", {}),
         "has_results": record.get("hasResults", bool(results)),
+        "registered_primary": protocol.get("outcomesModule", {}).get("primaryOutcomes", []),
         "outcomes": results.get("outcomeMeasuresModule", {}).get("outcomeMeasures", []),
         "safety": results.get("adverseEventsModule") or {},
     }

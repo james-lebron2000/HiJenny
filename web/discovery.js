@@ -53,12 +53,37 @@ function bindExcerpt(body,status,text,reference) {
   };
 }
 
+function comparePrimaryEndpoints(snapshot) {
+  const normalize=value=>(value || '').trim().replace(/\s+/g,' ').toLowerCase();
+  const registered=snapshot.registered_primary || [];
+  const reported=snapshot.outcomes.filter(o=>o.type==='PRIMARY');
+  const titles=registered.map(o=>normalize(o.measure));
+  const rows=registered.map((entry,index)=>{
+    const title=titles[index];
+    const matches=reported.filter(o=>title && normalize(o.title)===title);
+    let finding;
+    if (!title) finding='登记标题缺失';
+    else if (!matches.length) finding='待人工配对';
+    else if (matches.length>1 || titles.indexOf(title)!==titles.lastIndexOf(title)) finding='同名终点多项，需逐项核对';
+    else if (!normalize(entry.timeFrame) || !normalize(matches[0].timeFrame)) finding='观察期限缺失';
+    else if (normalize(entry.timeFrame)!==normalize(matches[0].timeFrame)) finding='观察期限措辞不同';
+    else finding='标题和观察期限文字一致';
+    return {entry,matches,finding};
+  });
+  for (const outcome of reported) {
+    if (!normalize(outcome.title) || !titles.includes(normalize(outcome.title)))
+      rows.push({entry:null,matches:[outcome],finding:'结果侧待人工配对'});
+  }
+  return rows;
+}
+
 async function checkTrialEvidence(id,read) {
   const sources=await Promise.allSettled(['trials','pubmed'].map(source=>
     read('/api/research/search',jsonOptions('POST',{source,query:id}))));
   const [registry,pubmed]=sources;
   const trial=registry.value?.items.find(item=>item.id===id);
   const lines=[],actions=[];
+  let endpointRows=[];
   if (!trial) {
     lines.push(registry.status==='rejected'?'ClinicalTrials.gov 读取失败':'ClinicalTrials.gov 未返回该编号');
     actions.push('重新核对试验登记号和来源。');
@@ -71,6 +96,12 @@ async function checkTrialEvidence(id,read) {
         const results=await read('/api/research/trials/'+encodeURIComponent(id)+'/results');
         if (results.id!==id) throw Error('登记号不一致');
         lines.push('登记结果 · '+results.outcomes.length+' 项终点记录');
+        endpointRows=comparePrimaryEndpoints(results);
+        if (endpointRows.length) {
+          const pending=endpointRows.filter(r=>r.finding!=='标题和观察期限文字一致').length;
+          lines.push('当前版本主要终点文字对照 · '+pending+' 行待复核');
+          if (pending) actions.push('对照方案版本、结果表和统计计划，核实终点名称或观察期限的差异。');
+        } else lines.push('登记与结果中未取到可对照的主要终点。');
         actions.push('核对登记结果的组别、分析分母和观察期限。');
       } catch {lines.push('登记结果详情读取失败');actions.push('重取登记结果，核对原报告。');}
     } else {
@@ -86,7 +117,7 @@ async function checkTrialEvidence(id,read) {
     if (papers.length) actions.push('逐篇核对实际研究人群、终点与同一试验的重复分析。');
     if (papers.some(p=>p.notices?.length)) actions.push('核查出版状态及更正内容，确认受影响的数据。');
   }
-  return {lines,actions,papers,checked:new Date().toISOString()};
+  return {lines,actions,papers,endpointRows,checked:new Date().toISOString()};
 }
 
 function bindTrialCheck(button) {
@@ -94,17 +125,25 @@ function bindTrialCheck(button) {
     const id=button.dataset.checkTrial,panel=button.nextElementSibling;
     button.disabled=true;panel.textContent='正在核查登记与关联论文…';
     try {
-      const {lines,actions,papers,checked}=await checkTrialEvidence(id,api);
+      const {lines,actions,papers,endpointRows,checked}=await checkTrialEvidence(id,api);
       if (!panel.isConnected) return;
       panel.innerHTML=`<p><a href="${esc(sourceLink({id}))}" target="_blank" rel="noopener noreferrer">${esc(id)}</a> · 核查于 ${esc(fmtDate(checked))}</p>
         <ul>${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul>
+        ${endpointRows.length?`<details><summary>逐项对照当前登记与结果中的主要终点</summary>
+          <p>按标题配对并核对观察期限文字。确认原始预设终点需查看历史登记和签署方案。</p>
+          ${endpointRows.map(({entry,matches,finding})=>`<p><strong>${esc(finding)}</strong><br>登记 · ${esc(entry ? [entry.measure,entry.timeFrame].join(' · ') : '无同名匹配')}<br>
+            结果 · ${matches.length ? matches.map(o=>esc([o.title,o.timeFrame].join(' · '))).join('<br>') : '无同名主要终点'}</p>`).join('')}
+          <a href="${esc(sourceLink({id,postedResult:true}))}" target="_blank" rel="noopener noreferrer">核对登记结果原件</a></details>`:''}
         ${papers.length?`<details><summary>本次取回的论文</summary>${papers.map(p=>`<p><a href="${esc(sourceLink(p))}" target="_blank" rel="noopener noreferrer">PMID ${esc(p.id)} · ${esc(p.title)}</a></p>${publicationNotices(p)}`).join('')}</details>`:''}
         <p>下一步核查</p><ul>${actions.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>
         <button type="button">把核查依据加入提名草稿</button><p role="status"></p>`;
       panel.querySelector('button').onclick=()=>{
         const form=panel.closest('article').querySelector('form[data-candidate]');
         const field=form.elements.decision_evidence;
-        const citation=[id,checked,...lines,papers.length?'PMID '+papers.map(p=>p.id).join(', '):'',...actions].filter(Boolean).join(' · ');
+        const issues=endpointRows.filter(r=>r.finding!=='标题和观察期限文字一致').map(({entry,matches,finding})=>
+          finding+'（登记：'+(entry?[entry.measure,entry.timeFrame].join(' · '):'无同名匹配')+'；结果：'+
+          (matches.map(o=>[o.title,o.timeFrame].join(' · ')).join(' / ') || '无同名匹配')+'）');
+        const citation=[id,checked,...lines,...issues,papers.length?'PMID '+papers.map(p=>p.id).join(', '):'',...actions].filter(Boolean).join(' · ');
         const value=[field.value,citation].filter(Boolean).join('\n');
         if (value.length>field.maxLength) {panel.querySelector('[role=status]').textContent='依据超过字段上限，请选取关键内容手工引用。';return;}
         field.value=value;form.closest('details').open=true;panel.querySelector('button').disabled=true;
