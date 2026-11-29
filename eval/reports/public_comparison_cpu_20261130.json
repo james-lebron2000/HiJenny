@@ -1,0 +1,45 @@
+{
+  "status": "citations_verified",
+  "clinical_review": "pending",
+  "checked_at": "2026-11-29T19:58:38.697952+00:00",
+  "elapsed_seconds": 8.05,
+  "model": "Qwen2.5-1.5B-Instruct-Q4_K_M",
+  "questions": [
+    {
+      "nct": "NCT05899608",
+      "quote": "Non-Small Cell Lung Cancer",
+      "question": "对于OS终点，研究的分母人群是什么？",
+      "endpoint_quote": "Overall Survival (OS)\nProgression Free Survival (PFS)",
+      "archive_source": {
+        "event": "263762cfb854894b23e4cc8fd6bc95a60051ecad3f3b1e1f0887adee28508c9f",
+        "source_date": "2026-10-08",
+        "field": "登记研究疾病",
+        "url": "https://clinicaltrials.gov/study/NCT05899608"
+      },
+      "endpoint_archive_source": {
+        "event": "dbf4b178c53f499643499714a7714200fe7ecc86f4a702ef32942f7f97c9be7e",
+        "source_date": "2026-10-08",
+        "field": "方案登记主要终点",
+        "url": "https://clinicaltrials.gov/study/NCT05899608"
+      }
+    },
+    {
+      "nct": "NCT02296125",
+      "quote": "Locally Advanced or Metastatic EGFR Sensitising Mutation Positive Non Small Cell Lung Cancer",
+      "question": "在PFS终点上，研究的分母人群是哪些患者？",
+      "endpoint_quote": "Median Progression Free Survival (PFS) (Months)\nPercentage of Participants in Progression Free Survival at 6, 12, and 18 Months",
+      "archive_source": {
+        "event": "e8ade40eea7c2b6c96b9d89c064a5e28f86fedb592b53f2cd44d9b93bd00981f",
+        "source_date": "2026-04-21",
+        "field": "登记研究疾病",
+        "url": "https://clinicaltrials.gov/study/NCT02296125"
+      },
+      "endpoint_archive_source": {
+        "event": "f0f92b45581f4c5fd120e0bfebf38a67efb3c4d53bce3b2a732ea766aab2cd63",
+        "source_date": "2026-04-21",
+        "field": "方案登记主要终点",
+        "url": "https://clinicaltrials.gov/study/NCT02296125"
+      }
+    }
+  ]
+}
