@@ -598,6 +598,7 @@ class ValidationResult(BaseModel):
 
 
 class ValidationReview(BaseModel):
+    comparison_reply_id: str = Field(default="", max_length=120)
     revision_id: str = Field(default="", max_length=120)
     actor: str = Field(min_length=1, max_length=120)
     assessment: Literal["agree", "disagree", "insufficient"]
@@ -1328,8 +1329,11 @@ def create_app() -> FastAPI:
             history = diligence.histories(session, project_id)
             replies = sorted((e for events in history.values() for e in events if e["action"] == "reply"),
                              key=lambda e: e["ts"], reverse=True)
+            comparison_questions = {}
             nomination_followups = {}
             for q in store.list_questions(session, project_id):
+                if (q["dedup_key"] or "").startswith("clinical_comparison:"):
+                    comparison_questions[q["dedup_key"].split(":", 1)[1]] = q["question_id"]
                 if q["dedup_key"] not in {"nomination:rights", "nomination:validation"}:
                     continue
                 question_events = history.get(q["question_id"], [])
@@ -1342,7 +1346,7 @@ def create_app() -> FastAPI:
                               ("document_id", "filename", "version", "is_latest", "supersedes")})
                          for doc in store.list_documents(session, project_id)]
             partner_statements = store.list_review_events(session, project_id, limit=None, entity_type="partner_statement")
-        return {"partner_statements": partner_statements, "nomination_followups": nomination_followups, "documents": documents, "seller_replies": replies, "decisions": sorted(decisions, key=lambda e: e["after"]["version"], reverse=True), "reviews": reviews, "results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
+        return {"comparison_questions": comparison_questions, "partner_statements": partner_statements, "nomination_followups": nomination_followups, "documents": documents, "seller_replies": replies, "decisions": sorted(decisions, key=lambda e: e["after"]["version"], reverse=True), "reviews": reviews, "results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
                 "can_edit": not config.REQUIRE_PROJECT_ROLE or request.headers.get("X-Project-Role") == "editor",
                 "gateway_user": gateway_user(request) if config.REQUIRE_REVIEW_ACTOR else None}
 
@@ -1445,7 +1449,7 @@ def create_app() -> FastAPI:
         actor = review_actor(request, payload.actor.strip())
         if not actor:
             raise HTTPException(422, "请填写复核人。")
-        fields = payload.model_dump(exclude={"actor", "revision_id"})
+        fields = payload.model_dump(exclude={"actor", "revision_id", "comparison_reply_id"})
         with store.session_scope() as session:
             session.execute(text("BEGIN IMMEDIATE"))
             _project_or_404(session, project_id)
@@ -1455,6 +1459,13 @@ def create_app() -> FastAPI:
                 raise HTTPException(404, "未找到本项目的验证结果回执。")
             if actor.casefold() == result["actor"].strip().casefold():
                 raise HTTPException(403, "请由结果登记人以外的人员复核。")
+            if payload.comparison_reply_id:
+                replies = store.list_review_events(session, project_id, entity_type="bd_followup", action="reply",
+                                                  event_id=payload.comparison_reply_id)
+                question = store.get_question(session, replies[0]["entity_id"]) if replies else None
+                if not question or question["dedup_key"] != f"clinical_comparison:{result_id}":
+                    raise HTTPException(422, "请选择本次临床比较问题下登记的答复版本。")
+                fields["comparison_reply"] = replies[0]
             for review in store.list_review_events(session, project_id, limit=None, entity_type="validation_review"):
                 saved = dict(review["after"])
                 citation = saved.pop("reviewed_document", {})

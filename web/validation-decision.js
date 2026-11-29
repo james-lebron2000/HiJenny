@@ -44,6 +44,7 @@ function decisionReport(data, projectId, decision) {
     '结果初判：'+validationOutcomes[r.outcome],'预定行动：'+r.planned_action,
     '', '签决时引用的复核意见',
     ...reviews.flatMap(review=>[record(review),reviewAssessments[review.after.assessment],
+      ...(review.after.comparison_reply ? ['核对的临床澄清答复：'+sellerReplyCitation(review.after.comparison_reply)] : []),
       ...(review.after.reviewed_document ? ['已核对后续文件：'+validationDocumentCitation(review.after.reviewed_document)] : []),
       '核对凭据：'+review.after.reference,'复核理由：'+review.after.reasoning]),
     '', '判断变更',...Object.entries(decisionPositions).flatMap(([key,label])=>

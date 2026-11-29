@@ -419,17 +419,33 @@ def replay(url, browser):
     with clinical.expect_response(lambda response: response.url.endswith("/comparison-question")):
         followup.click()
     expect(link).to_have_attribute("href", question_url)
+    clarification_url = f"{url}/api/projects/{asset_project}/followup/{question_url.split('question=')[1]}"
+    for revision, action in enumerate([{"kind": "request", "note": "Clarify denominator"},
+                                      {"kind": "reply", "document_id": overview["documents"][0]["document_id"],
+                                       "locator": "Table C2", "note": "Synthetic denominator clarification"}]):
+        saved = clinical.request.post(clarification_url, data={**action, "revision": revision, "actor": "BD"})
+        assert saved.ok, saved.text()
     bd.goto(project_url)
     bd.locator("#validation-plan summary").first.click()
     bd.get_by_text("版本 1 · Clinical lead", exact=False).click()
     bd.get_by_text("登记独立复核意见").click()
     review = bd.locator("[data-review-result]")
+    result_id = review.get_attribute("data-review-result")
+    saved_rights = clinical.request.get(plans_url).json()["nomination_followups"]["nomination:rights"]
+    rejected = bd.request.post(f"{url}/api/projects/{asset_project}/validation-results/{result_id}/reviews",
+                               data={"comparison_reply_id": saved_rights["latest_reply_id"], "assessment": "insufficient",
+                                     "reference": "Foreign to this comparison", "reasoning": "Check scope", "actor": "BD"})
+    assert rejected.status == 422
+    review.locator("[name=comparison_reply_id]").select_option(index=1)
     review.locator("[name=assessment]").select_option("insufficient")
     review.locator("[name=reference]").fill("Synthetic source p.4")
     review.locator("[name=reasoning]").fill("Synthetic missing denominator")
     review.locator("[name=actor]").fill("Independent reviewer")
     review.locator("button[type=submit]").click()
     expect(bd.locator("[data-review-list]")).to_contain_text("依据不足")
+    later_reply = bd.request.post(clarification_url, data={"kind": "reply", "revision": 2, "actor": "BD",
+        "document_id": overview["documents"][0]["document_id"], "locator": "Table C3", "note": "Later clarification"})
+    assert later_reply.ok, later_reply.text()
 
     clinical.reload()
     clinical.locator("#decision-next [data-next=decision]").click()
@@ -485,8 +501,9 @@ def replay(url, browser):
     with clinical.expect_download() as download:
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")
+    assert "Table C3" not in report and "Later clarification" not in report
     assert "Schedule 3" not in report and "territorial consent required" not in report
-    for section in ("实际结果与预定比较：与预定比较有差异", "目标人群与分析集：Synthetic clinical_population", "预定门槛、方向及不确定性处理：Synthetic clinical_decision_rule", "联合开发条款状态：我方拟议", "费用分担与超支审批：Synthetic joint_cost_share", "条款依据、版本和位置：Synthetic joint_reference", "实际减冻结预算：-25.25 CNY", "费用凭据：Synthetic invoice v1", "冻结现金预算：1200.50 CNY", "验证后的候选排序：证据仍不足以排序", "排序判断依据：Synthetic priority_basis", "会改变优先级的证据：Synthetic reversal_condition", "暂缓候选的试验编号：NCT00000003", "Schedule 2", frozen_rationale, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
+    for section in ("核对的临床澄清答复", "Table C2", "Synthetic denominator clarification", "实际结果与预定比较：与预定比较有差异", "目标人群与分析集：Synthetic clinical_population", "预定门槛、方向及不确定性处理：Synthetic clinical_decision_rule", "联合开发条款状态：我方拟议", "费用分担与超支审批：Synthetic joint_cost_share", "条款依据、版本和位置：Synthetic joint_reference", "实际减冻结预算：-25.25 CNY", "费用凭据：Synthetic invoice v1", "冻结现金预算：1200.50 CNY", "验证后的候选排序：证据仍不足以排序", "排序判断依据：Synthetic priority_basis", "会改变优先级的证据：Synthetic reversal_condition", "暂缓候选的试验编号：NCT00000003", "Schedule 2", frozen_rationale, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
                     "提名时的反对理由：Synthetic counterargument", "公开披露依据：2026-11-01", "冻结方案 v1", "结果引用文件："+fixture.name, "Synthetic missing denominator", "Synthetic signed_reference",
                     "验证对应里程碑：早期人体 · 剂量与人群选择", "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
         assert section in report, section
