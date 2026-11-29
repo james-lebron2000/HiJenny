@@ -6,6 +6,12 @@
 
 2021 年 Landos 向 LianBio Respiratory Limited 授予 NX-13 在大中华区和若干亚洲市场的独家开发、生产及商业化权益。2024 年一季度披露说明后续修订移出的是 omilancor。2024 年 5 月 AbbVie 完成收购 Landos。确定当前中国地区谁能签约，仍须追索后续转让、终止、回转文件和有权方书面确认。[2021 年 8-K](https://www.sec.gov/Archives/edgar/data/1785345/000119312521162949/d183753d8k.htm) · [2024 年一季度 10-Q](https://www.sec.gov/Archives/edgar/data/1785345/000095017024056311/labp-20240331.htm) · [收购完成公告](https://news.abbvie.com/2024-05-23-AbbVie-Completes-Acquisition-of-Landos-Biopharma)
 
+### 买方应优先索取的三份材料
+
+1. 拟议交易如为再许可，请提供现行协议第 2.2 条及适用附件的完整版本。2021 年公开协议对第三方再许可设有条件，部分文字已删节。[原协议第 2.2 条](https://www.sec.gov/Archives/edgar/data/1785345/000095017021000583/labp-20210630ex1_1.htm)
+2. 请提供同时列明 NX-13、目标地区和拟授权益的现行资产清单。2023 年 NImmune 与 LianBio Development (HK) 的协议序言追溯 BT-11 的转移；依这份协议不能判定 NX-13 的转移。[2023 年协议序言与第 1.29 条](https://www.sec.gov/Archives/edgar/data/1831283/000183128323000041/exhibit1053-licenseandcoll.htm)
+3. 请原被许可方或其继受方说明该地区协议是否存续。若已转让或终止，提供已签署的文书、资产与地域附件和生效日期。Landos 的披露提到 LianBio 的业务收尾和 Lian 可选择转让；本次核对的文件尚未确认 NX-13 的实际承接方。[Landos 2024 年一季度附注](https://www.sec.gov/Archives/edgar/data/1785345/000095017024056311/R14.htm)
+
 ## 首项公开数据复核
 
 NEXUS 为中重度溃疡性结肠炎研究。实际入组 81 人。以下数字来自登记结果的首要终点，即第 12 周改良 Mayo 评分较基线变化。两组差值及双侧 90% 置信区间直接取自已报告的组间分析。[试验结果](https://clinicaltrials.gov/study/NCT05785715?tab=results) · [结构化原记录](https://clinicaltrials.gov/api/v2/studies/NCT05785715)

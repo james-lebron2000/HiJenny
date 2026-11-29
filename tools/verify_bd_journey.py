@@ -60,6 +60,8 @@ def replay(url, browser):
     bd.goto(url + "/#/home")
     bd.locator("[data-case-review] summary").click()
     expect(bd.locator("[data-case-review] table")).to_contain_text("−1.33, 0.97")
+    expect(bd.locator("[data-case-review] li")).to_have_count(3)
+    expect(bd.get_by_role("link", name="2023 NImmune 协议序言")).to_have_attribute("href", "https://www.sec.gov/Archives/edgar/data/1831283/000183128323000041/exhibit1053-licenseandcoll.htm")
     bd.locator("[data-case-rights]").select_option("2")
     expect(bd.locator("[data-case-action]")).to_contain_text("同意条款")
     bd.locator("[data-case-rights]").select_option("1")

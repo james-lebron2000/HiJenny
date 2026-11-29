@@ -251,6 +251,20 @@ async function renderHome() {
       scope:'本事例では臨床データの精査に先立ち、中国で権利を付与できる主体を確認します。2021年の契約は複数地域と2資産を対象としており、その金額をNX-13の中国権利の価格に直接適用できません。',filing:'2021年のライセンス開示',choice:'どの権利資料が得られたと仮定しますか。',
       options:['過去の開示のみ','現行契約と変更契約で相手の許諾権限を確認','現行契約で第三者の同意が必要'],actions:['価格提示を保留し、現行契約、変更契約、権限の書面確認を求めます。','対象集団の事前規定、解析計画、独立に再解析できるデータを精査し、価格交渉への移行を判断します。','同意権者と条件を確認し、権利範囲の変更または交渉終了を検討します。'],hypothesis:'事例のシミュレーションです。選択はこの画面だけに反映されます。'}
   }[lang];
+  const rightsEvidence=[
+    {url:'https://www.sec.gov/Archives/edgar/data/1785345/000095017021000583/labp-20210630ex1_1.htm',
+      zh:['2021 原协议 §2.2','再许可须符合原协议条件，公开文本有删节。请提供适用于拟议买方的完整条款。'],
+      en:['2021 agreement §2.2','Sublicensing is conditional and some terms are redacted. Request the complete terms applicable to the proposed buyer.'],
+      ja:['2021年の原契約 §2.2','再許諾には条件があり、公開版には非開示箇所があります。買い手に適用される条項の全文を求めます。']},
+    {url:'https://www.sec.gov/Archives/edgar/data/1831283/000183128323000041/exhibit1053-licenseandcoll.htm',
+      zh:['2023 NImmune 协议序言','文件追溯的是 BT-11（omilancor）权益。核对 NX-13 需索取单列该资产和目标地区的附件。'],
+      en:['2023 NImmune agreement, recitals','The transfer described concerns BT-11 (omilancor). Request a schedule naming NX-13 and the target territory.'],
+      ja:['2023年のNImmune契約前文','ここで移転されたのはBT-11（omilancor）に関する権利です。NX-13と対象地域を明記した別紙を求めます。']},
+    {url:'https://www.sec.gov/Archives/edgar/data/1785345/000095017024056311/R14.htm',
+      zh:['2024 Landos 一季度披露','LianBio 启动业务收尾。Landos 披露 Lian 可以转让权益，是否已转让仍待确认。请索取签署生效的转让或终止文件；若协议继续有效，请现行权利方书面确认。'],
+      en:['Landos Q1 2024 disclosure','LianBio began winding down. Landos disclosed that Lian could assign its rights. Request an executed assignment or termination, or confirmation from the current holder if the licence remains in force.'],
+      ja:['Landosの2024年第1四半期開示','LianBioは事業整理を開始し、LandosはLianに権利譲渡の選択肢があると開示しました。発効済みの譲渡・終了文書、または契約が続く場合は現権利者の書面確認を求めます。']}
+  ];
   const intentCopy={
     zh:['描述团队想引进的资产','例如：寻找溃疡性结肠炎或克罗恩病资产，已有初步人体数据，希望取得中国开发权益。','拟定候选检索条件'],
     en:['Describe the asset your team is seeking','For example: a treatment for ulcerative colitis or Crohn’s disease with early human data and development rights in China.','Prepare a candidate search'],
@@ -270,6 +284,7 @@ async function renderHome() {
         <table><caption>${caseReview.endpoint}</caption><thead><tr><th>${caseReview.dose}</th><th>${caseReview.n}</th><th>${caseReview.effect}</th></tr></thead>
         <tbody><tr><td>250 mg</td><td>33 / 15</td><td>−0.18 (−1.33, 0.97)</td></tr><tr><td>750 mg</td><td>33 / 15</td><td>0.12 (−1.03, 1.28)</td></tr></tbody></table>
         <p>${caseReview.scope} <a href="https://www.sec.gov/Archives/edgar/data/1785345/000119312521162949/d183753d8k.htm" target="_blank" rel="noopener noreferrer">${caseReview.filing}</a></p>
+        <ul>${rightsEvidence.map(source=>`<li><a href="${source.url}" target="_blank" rel="noopener noreferrer">${source[lang][0]}</a> · ${source[lang][1]}</li>`).join('')}</ul>
         <p>${caseReview.hypothesis}</p><label>${caseReview.choice}<select data-case-rights>${caseReview.options.map((v,i)=>`<option value="${i}">${v}</option>`).join('')}</select></label>
         <p data-case-action aria-live="polite">${caseReview.actions[0]}</p></details></section>
     <section class="card home-evidence"><h2>${evidence.heading}</h2>
