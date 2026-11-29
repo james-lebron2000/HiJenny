@@ -972,6 +972,11 @@ table.data td select:focus { outline: none; border-color: var(--blue); backgroun
 .pilot-source, .pilot-math { margin: .75rem 0; }
 
 .task-home header { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px; }
+.task-home .case-links { display: flex; flex-wrap: wrap; gap: 6px 20px; }
+.task-home [data-case-review] table { width: 100%; border-collapse: collapse; margin: 12px 0; }
+.task-home [data-case-review] caption { text-align: left; margin-bottom: 8px; }
+.task-home [data-case-review] th, .task-home [data-case-review] td { text-align: left; padding: 6px; border-bottom: 1px solid #dce3ec; }
+.task-home [data-case-review] td { font-variant-numeric: tabular-nums; }
 .task-home .task-groups { display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,280px),1fr));gap:16px;margin:24px 0; }
 .task-groups .card { margin:0;align-content:start; }
 .task-home a[aria-current="page"] { font-weight:700;text-decoration:underline; }

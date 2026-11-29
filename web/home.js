@@ -277,9 +277,9 @@ async function renderHome() {
     <form class="card" id="home-buyer-intent"><label>${intentCopy[0]}<textarea name="description" rows="2" maxlength="2000" required placeholder="${intentCopy[1]}"></textarea></label>
       <button type="submit" class="btn primary">${intentCopy[2]}</button></form>
     <section class="card" data-bd-case><h2>${caseText[0]}</h2><p>${caseText[1]}</p>
-      <a href="#/public-events?event=${caseResult}">${caseText[2]}</a> ·
-      <a href="#/public-events?asset=NX-13&amp;region=%E4%B8%AD%E5%9B%BD&amp;source=SEC&amp;kind=reviewed&amp;exact_asset=true">${caseText[3]}</a> ·
-      <a href="#/discovery?event=${caseResult}">${caseText[4]}</a>
+      <div class="case-links"><a href="#/public-events?event=${caseResult}">${caseText[2]}</a>
+      <a href="#/public-events?asset=NX-13&amp;region=%E4%B8%AD%E5%9B%BD&amp;source=SEC&amp;kind=reviewed&amp;exact_asset=true">${caseText[3]}</a>
+      <a href="#/discovery?event=${caseResult}">${caseText[4]}</a></div>
       <details data-case-review><summary>${caseReview.summary}</summary>
         <table><caption>${caseReview.endpoint}</caption><thead><tr><th>${caseReview.dose}</th><th>${caseReview.n}</th><th>${caseReview.effect}</th></tr></thead>
         <tbody><tr><td>250 mg</td><td>33 / 15</td><td>−0.18 (−1.33, 0.97)</td></tr><tr><td>750 mg</td><td>33 / 15</td><td>0.12 (−1.03, 1.28)</td></tr></tbody></table>

@@ -8,6 +8,16 @@
 
 从团队的资产需求出发，检索公开机会、提名候选、核对权益与团队资源，准备卖方问题，再将验证结果与交易决定对应起来。当前试用路径、已部署能力和真实资产验收条件见 [Agent 产品说明](docs/BD_AGENT_DESIGN_ZH.md)。
 
+### 第一次试用
+
+已有试点访问权限时，按仓库中的连接说明打开部署工作台。在首页展开 **NX-13 中国引进评估 → 看一次报价前的决策推演**。先看临床读数，再看权属文件，切换“仅有历史披露”和“现行协议显示需要第三方同意”，观察下一步应向谁索取什么材料。该公开案例可在首页直接体验。[连接已部署工作台](#从本机打开已部署工作台) · [案例原件与读数](eval/NX13_public_case_ZH.md)
+
+![NX-13 公开案例：临床终点与中国权益对报价前下一步行动的影响](docs/assets/nx13-buyer-review.png)
+
+要评估自己的机会，可在首页描述团队希望引进的资产，或在「项目 → 新建项目」登记合作方线索。共享候选集支持本机模型提问和临床评审交接；完成提名后，团队可核对权益、冻结首项验证、登记结果并回查签决。已部署的本机模型用于公开候选比较。本地演示默认以规则模式运行。[Agent 能力与实现边界](docs/BD_AGENT_DESIGN_ZH.md) · [生产模型推理回执](eval/reports/public_comparison_cpu_20261130.json) · [里程碑与验收条件](docs/PLATFORM_MILESTONES_ZH.md)
+
+### 卖方资料包尽调演示
+
 把卖方临床资料包（PDF / PPTX / XLSX）变成一份**每条结论都能点回原文**的尽调工作底稿：
 证据库 → 跨文件一致性 → 证据缺口 → 卖方问题清单 → 可审核报告，并在 **Asset 360** 一屏汇总“药物资产发现 + 资产评估”。
 
@@ -26,7 +36,7 @@ list and a reviewable report — every claim linked to document + page + verbati
 > [截图 / Screenshots](docs/assets/screenshots/)
 >
 > **状态 / Status:** MVP 端到端可运行 / end-to-end MVP. 示例包 13 份文档、284 页；
-> 136 条证据全部通过原文校验；11 条 active findings；6 条卖方问题；177 个自动化测试。
+> 136 条证据全部通过原文校验；11 条 active findings；6 条卖方问题。
 > 合成语料，非真实客户性能验证 — 见 [限制](#14-安全与限制) / [Limitations](#14-security--limitations)。
 >
 > **产品设计 / Product design:** [docs/PRODUCT.md](docs/PRODUCT.md) ·
