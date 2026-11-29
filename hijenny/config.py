@@ -21,6 +21,7 @@ SAMPLE_PACKAGE_DIR = REPO_ROOT / "data" / "sample_package"
 # ---------------------------------------------------------------------------
 LLM_BASE_URL = os.getenv("HIJENNY_LLM_BASE_URL", "https://api.openai.com/v1")
 LLM_API_KEY = os.getenv("HIJENNY_LLM_API_KEY", "")
+LLAMA_CPP_SCHEMA = os.getenv("HIJENNY_LLAMA_CPP_SCHEMA", "0") == "1"
 PUBLIC_COMPARISON_LLM = os.getenv("HIJENNY_PUBLIC_COMPARISON_LLM", "0") == "1"
 LLM_MODEL = os.getenv("HIJENNY_LLM_MODEL", "gpt-4o-mini")
 LLM_TIMEOUT_S = float(os.getenv("HIJENNY_LLM_TIMEOUT", "120"))

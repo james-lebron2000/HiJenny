@@ -1,7 +1,9 @@
 """Exercise the deployed candidate-question endpoint with two frozen public NSCLC records."""
 import argparse
 import json
+from datetime import datetime, timezone
 from pathlib import Path
+from time import monotonic
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
@@ -32,6 +34,7 @@ def evaluate(base):
     request = Request(base.rstrip("/") + "/api/discovery/comparison-questions",
                       data=json.dumps({"candidates": candidates}).encode(),
                       headers={"Content-Type": "application/json"})
+    started = monotonic()
     try:
         with urlopen(request, timeout=150) as response:
             answer = json.load(response)
@@ -43,9 +46,13 @@ def evaluate(base):
         raise ValueError("Response must identify both distinct trials")
     for question in questions:
         question["archive_source"] = evidence[question["nct"], question["quote"]]
+        if question.get("endpoint_quote"):
+            question["endpoint_archive_source"] = evidence[question["nct"], question["endpoint_quote"]]
         if not question["question"].strip():
             raise ValueError("Empty diligence question")
-    return {"status": "citations_verified", "clinical_review": "pending", **answer}, 0
+    return {"status": "citations_verified", "clinical_review": "pending",
+            "checked_at": datetime.now(timezone.utc).isoformat(),
+            "elapsed_seconds": round(monotonic() - started, 2), **answer}, 0
 
 
 if __name__ == "__main__":

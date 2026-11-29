@@ -313,14 +313,21 @@ def test_comparison_questions_bind_verbatim_excerpts_to_distinct_trials(monkeypa
     req = discovery.ComparisonRequest(candidates=[
         {"nct": "NCT00000001", "excerpts": ["Week 12"]},
         {"nct": "NCT00000002", "excerpts": ["Stopped early"]}])
-    rows = [{"nct": c.nct, "quote": c.excerpts[0], "question": "如何核查？"} for c in req.candidates]
+    rows = [{"nct": c.nct, "source_id": ref, "question": "如何核查？"} for c, ref in zip(req.candidates, ("A1", "B1"))]
     async def model(prompt, content, schema, failure):
         assert "Stopped early" in content
-        return schema(questions=rows)
+        return schema(first=rows[0], second=rows[1])
     monkeypatch.setattr(discovery.config, "llm_available", lambda: True)
     monkeypatch.setattr(discovery, "model_json", model)
-    assert len(asyncio.run(discovery.comparison_questions(req))["questions"]) == 2
-    rows[1]["quote"] = "Week 12"
+    assert [q["quote"] for q in asyncio.run(discovery.comparison_questions(req))["questions"]] == ["Week 12", "Stopped early"]
+    rows[0]["question"] = "请提供OS终点的分母？"
+    req.candidates[1].excerpts.append("OS in group B")
+    with pytest.raises(HTTPException):
+        asyncio.run(discovery.comparison_questions(req))
+    req.candidates[0].excerpts.append("OS in group A")
+    anchored = asyncio.run(discovery.comparison_questions(req))["questions"][0]
+    assert anchored["quote"] == "Week 12" and anchored["endpoint_quote"] == "OS in group A"
+    rows[1]["source_id"] = "A1"
     with pytest.raises(HTTPException) as exc:
         asyncio.run(discovery.comparison_questions(req))
     assert exc.value.status_code == 502

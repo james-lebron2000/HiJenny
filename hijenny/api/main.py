@@ -692,7 +692,7 @@ def create_app() -> FastAPI:
             "note": (
                 "LLM mode is enabled; evidence is still human-verifiable."
                 if available
-                else "Offline deterministic extraction (no API key configured)."
+                else "Project extraction uses deterministic rules."
             ),
         }
 

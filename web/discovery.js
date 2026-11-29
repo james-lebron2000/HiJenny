@@ -263,14 +263,14 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
           const answer=await api('/api/discovery/comparison-questions',jsonOptions('POST',{candidates}));
           if (version!==generation || !output.isConnected) return;
           output.innerHTML=answer.questions.map(q=>`<section><strong>${esc(q.nct)} · 模型建议核查</strong>
-            <p>${esc(q.question)}</p><p>所引公开摘录 · ${esc(q.quote)}</p>
+            <p>${esc(q.question)}</p><p>模型所引公开摘录 · ${esc(q.quote)}</p>${q.endpoint_quote?`<p>同项试验的终点原文 · ${esc(q.endpoint_quote)}</p>`:''}
             <button type="button" data-question-id="${esc(q.nct)}">引用到本候选的待核问题</button><p role="status"></p></section>`).join('');
           for (const cite of output.querySelectorAll('[data-question-id]')) cite.onclick=()=>{
             const q=answer.questions.find(item=>item.nct===cite.dataset.questionId);
             const idx=indices.find(index=>snapshot.items[index].id===q.nct);
             const form=panel.parentElement.querySelector(`form[data-candidate="${idx}"]`);
             const field=form.elements.decision_evidence;
-            const line=[q.nct,answer.model+' 建议核查',q.question,'所引公开摘录',q.quote].join(' · ');
+            const line=[q.nct,answer.model+' 建议核查',q.question,'模型所引公开摘录',q.quote,...(q.endpoint_quote?['同项试验的终点原文',q.endpoint_quote]:[])].join(' · ');
             const value=[field.value,line].filter(Boolean).join('\n');
             if (value.length>field.maxLength) {cite.nextElementSibling.textContent='待核问题空间不足，请整理已有文字。';return;}
             if (!field.value.includes(line)) field.value=value;

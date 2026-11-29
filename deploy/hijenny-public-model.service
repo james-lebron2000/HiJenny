@@ -1,0 +1,16 @@
+[Unit]
+Description=Local HiJenny inference for public candidate comparison
+
+[Service]
+Environment=OMP_NUM_THREADS=4
+Environment=OPENBLAS_NUM_THREADS=1
+ExecStart=%h/.local/share/hijenny/local-inference/bin/python -m llama_cpp.server --config_file %h/.local/share/hijenny/local-model/server.json
+Restart=on-failure
+RestartSec=5
+Nice=10
+MemoryMax=4G
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=default.target
