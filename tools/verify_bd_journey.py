@@ -177,7 +177,8 @@ def replay(url, browser):
     with clinical.expect_download() as download:
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")
-    for section in ("冻结方案 v1", "结果引用文件："+fixture.name, "Synthetic missing denominator", "Synthetic signed_reference",
+    for section in ("药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
+                    "提名时的反对理由：Synthetic counterargument", "公开披露依据：2026-11-01", "冻结方案 v1", "结果引用文件："+fixture.name, "Synthetic missing denominator", "Synthetic signed_reference",
                     "验证对应里程碑：早期人体 · 剂量与人群选择", "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
         assert section in report, section
 

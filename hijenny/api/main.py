@@ -1342,13 +1342,14 @@ def create_app() -> FastAPI:
         fields["version"] = payload.expected_version + 1
         with store.session_scope() as session:
             session.execute(text("BEGIN IMMEDIATE"))
-            _project_or_404(session, project_id)
+            project = _project_or_404(session, project_id)
             results = store.list_review_events(session, project_id, limit=None, entity_type="validation_result")
             if not any(e["event_id"] == result_id for e in results):
                 raise HTTPException(404, "未找到本项目的结果回执。")
             decisions = store.list_review_events(session, project_id, limit=None, entity_type="validation_decision")
             for event in decisions:
-                if event["entity_id"] == result_id and event["actor"] == actor and event["after"] == fields:
+                submitted = {k: v for k, v in event["after"].items() if k != "asset_context"}
+                if event["entity_id"] == result_id and event["actor"] == actor and submitted == fields:
                     return event
             latest = max(decisions, key=lambda e: e["after"]["version"], default=None)
             if payload.expected_version != (latest["after"]["version"] if latest else 0):
@@ -1358,6 +1359,16 @@ def create_app() -> FastAPI:
             reviews = store.list_review_events(session, project_id, limit=None, entity_type="validation_review")
             if fields["review_ids"] != sorted(e["event_id"] for e in reviews if e["entity_id"] == result_id):
                 raise HTTPException(409, "请刷新并核对该回执的全部独立复核意见。")
+            opportunity = project["meta"].get("opportunity") or {}
+            nomination = opportunity.get("nomination") or {}
+            fields["asset_context"] = {
+                "project_name": project["name"], "asset": project.get("asset_name") or opportunity.get("asset"),
+                "indication": project.get("indication"), "phase": project.get("phase"),
+                **{k: opportunity[k] for k in ("nct", "snapshot_id", "rationale", "retrieved") if opportunity.get(k)},
+                **{k: nomination[k] for k in ("team_capability", "capability_reference", "resource_gap",
+                    "counterargument", "decision_evidence", "rights_needed", "rights_unknown", "public_terms",
+                    "public_reference", "confirmed_terms", "confirmation_reference") if nomination.get(k)},
+            }
             return store.log_review_event(session, project_id, "validation_decision", result_id, actor,
                                           "register_signed_decision", after=fields)
 

@@ -3,6 +3,13 @@
 const decisionPositions={product_profile:'目标产品特征',asset_risk:'资产风险',deal_assumptions:'交易假设',next_milestone:'下一开发里程碑'};
 const decisionActions={negotiate:'继续谈判',adjust:'调整条件',develop:'进入开发',verify:'补充验证',terminate:'终止'};
 
+const decisionContextLabels={project_name:'项目名称',asset:'药物资产',indication:'项目适应症',phase:'项目阶段',
+  nct:'提名登记号',snapshot_id:'候选快照编号',retrieved:'筛选取回时间',rationale:'提名理由',
+  team_capability:'团队可投入能力',capability_reference:'能力确认凭据',resource_gap:'资源缺口',
+  counterargument:'提名时的反对理由',decision_evidence:'提名时所需证据',rights_needed:'拟取得权益',
+  rights_unknown:'待核权益',public_terms:'提名时公开披露的条款',public_reference:'公开披露依据',
+  confirmed_terms:'提名时登记的权利方确认条款',confirmation_reference:'权利方确认凭据'};
+
 function decisionReport(data, projectId, decision) {
   const d=decision.after;
   const result=data.results.find(event=>event.event_id===decision.entity_id);
@@ -18,6 +25,8 @@ function decisionReport(data, projectId, decision) {
     'HiJenny 内部资产评审记录', '项目：'+projectId,
     '负责人决定 v'+d.version+' · '+decisionActions[d.action],record(decision),
     '签署负责人：'+d.signer,'签署凭据位置：'+d.signed_reference,'决定理由：'+d.reason,
+    ...(d.asset_context ? ['', '签决登记时的项目与提名背景', ...Object.entries(decisionContextLabels)
+      .filter(([key])=>d.asset_context[key]).map(([key,label])=>label+'：'+d.asset_context[key])] : []),
     '', '冻结方案 v'+plan.after.version,record(plan),
     ...(plan.after.milestone ? ['验证对应里程碑：'+milestoneGuides[plan.after.milestone][0]] : []),
     ...fields(validationFields,plan.after),
