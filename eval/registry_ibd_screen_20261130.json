@@ -1,0 +1,21 @@
+{
+  "observed_date_asia_taipei": "2026-11-30",
+  "production_release": "0eaeba482bedd3e0e3bd170214452a0b339a2c66",
+  "entry_point": "POST /api/discovery/screen",
+  "upstream": "https://clinicaltrials.gov/api/v2/studies",
+  "queries": [
+    {"condition": "ulcerative colitis", "all_studies_count": 1935, "phase2_results_count": 117, "phase2_results_pages": 6},
+    {"condition": "Crohn's disease", "all_studies_count": 2116, "phase2_results_count": 100, "phase2_results_pages": 6},
+    {"condition": "ulcerative colitis OR Crohn's disease", "all_studies_count": 3329, "phase2_results_count": 207, "phase2_results_pages": 11},
+    {"condition": "ulcerative colitis AND Crohn's disease", "all_studies_count": 722, "phase2_results_count": 10, "phase2_results_pages": 1}
+  ],
+  "page_verification": {
+    "criteria": {"phase": "PHASE2", "results": "Yes"},
+    "method": "Follow next cursor to exhaustion, enforce distinct NCT IDs and check every row for PHASE2 and has_results. Compare combined searches against set union and set intersection of the two single queries.",
+    "union_symmetric_difference": 0,
+    "intersection_symmetric_difference": 0,
+    "transient_http_502_on_production_queries": true,
+    "recovery": "Retried the same read-only request with the same cursor.",
+    "scope": "Registry query semantics and complete pagination for this snapshot. Asset identity, ownership, efficacy and opportunity coverage require separate assessment."
+  }
+}
