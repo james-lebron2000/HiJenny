@@ -285,6 +285,14 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
         <button class="btn" type="submit">冻结为版本 ${(latest.version || 0)+1}</button><p role="status"></p></form>` : '');
       displayProgress();
       bindDecisionEditor(host,data,projectId,displayProgress);
+      const linked=hashParams().get('decision');
+      if (linked) {
+        const signed=host.querySelector(`[data-signed-decision="${CSS.escape(linked)}"]`);
+        if (signed) {
+          section.open=true;signed.closest('[data-decisions]').open=true;signed.open=true;
+          signed.scrollIntoView({block:'start'});
+        }
+      }
       for (const entry of host.querySelectorAll('[data-result-plan]')) {
         const plan=data.versions.find(v=>v.event_id===entry.dataset.resultPlan);
         let submission=crypto.randomUUID();

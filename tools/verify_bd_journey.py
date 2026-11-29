@@ -398,12 +398,23 @@ def replay(url, browser):
     assert signed.json()["event_id"] in next_asset.locator("[name=rationale]").input_value()
     for key in ("counterargument", "decision_evidence", "rights_needed", "rights_unknown"):
         next_asset.locator(f"[name={key}]").fill("Alternate " + key)
-    next_asset.locator("button[type=submit]").click()
+    with bd.expect_request("**/api/discovery/projects") as submission:
+        next_asset.locator("button[type=submit]").click()
+    payload = submission.value.post_data_json
     expect(bd.get_by_text("机会来源与入选理由")).to_be_visible()
     next_project = parse_qs(urlsplit(bd.url).fragment.split("?", 1)[1])["project"][0]
     assert next_project != asset_project
     alternate_snapshot = bd.request.get(f"{url}/api/projects/{next_project}/screening-snapshot").json()
     assert alternate_snapshot["id"] == fields["asset_context"]["snapshot_id"] and alternate_snapshot["more_available"]
+    link = bd.get_by_role("link", name="回看来源签决 v2")
+    link.click()
+    expect(bd.locator(f'[data-signed-decision="{signed.json()["event_id"]}"]')).to_have_attribute("open", "")
+    mismatch = bd.request.post(url + "/api/discovery/projects", data={**payload, "asset": "Unrelated drug"})
+    assert mismatch.status == 409
+    switch.update(expected_version=2, priority={"outcome": "hold_both", "basis": "New signed instruction"})
+    superseding = bd.request.post(f"{base}/validation-results/{result_id}/decisions", data=switch)
+    assert superseding.ok, superseding.text()
+    assert bd.request.post(url + "/api/discovery/projects", data=payload).status == 409
 
 
 def fill_textareas(form):

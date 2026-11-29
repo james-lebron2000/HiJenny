@@ -365,7 +365,33 @@ class CandidateReviewSnapshot(BaseModel):
     screening_origin: ScreeningOrigin | None = None
 
 
+def signed_alternative(session, project_id, decision_id):
+    decisions = store.list_review_events(session, project_id, limit=None, entity_type="validation_decision")
+    chosen = next((d for d in decisions if d["event_id"] == decision_id), None)
+    if not chosen:
+        raise HTTPException(404, "此项目中找不到指定签决。")
+    d = chosen["after"]
+    if (d.get("priority") or {}).get("outcome") != "switch" or any(
+        other["after"]["version"] > d["version"] for other in decisions
+    ):
+        raise HTTPException(409, "请按本项目最新签署的排序决定开展尽调。")
+    context = d["asset_context"]
+    snapshot = store.get_screening_snapshot(session, project_id)
+    if not snapshot or snapshot["id"] != context["snapshot_id"] or not any(
+        row["id"] == context["alternative_trial"] for row in snapshot["items"]
+    ):
+        raise HTTPException(409, "原始候选快照与已签决定不一致。")
+    return {"snapshot": snapshot, "nct": context["alternative_trial"], "asset": context["alternative_asset"],
+            "basis": d["priority"]["basis"], "version": d["version"], "decision_id": decision_id}
+
+
+class DecisionOrigin(BaseModel):
+    project_id: str = Field(min_length=1, max_length=64)
+    decision_id: str = Field(min_length=1, max_length=64)
+
+
 class Opportunity(BaseModel):
+    decision_origin: DecisionOrigin | None = None
     screened_set: ScreenedSet | None = None
     nomination: Nomination | None = None
     screening_origin: ScreeningOrigin | None = None
@@ -410,7 +436,7 @@ def start_project(request: Opportunity, x_org_id: Annotated[str | None, Header(a
                   x_project_ids: Annotated[str | None, Header(alias="X-Project-Ids")] = None):
     grants = project_grants(x_project_ids)
     org_id = request_org(x_org_id) or "ORG_DEFAULT"
-    record = request.model_dump(mode="json", exclude={"screened_set"})
+    record = request.model_dump(mode="json", exclude={"screened_set", "decision_origin"})
     if request.nomination and not request.nomination.alternative_trial:
         for field in ("alternative_trial", "alternative_asset", "preference_reason", "reversal_condition"):
             record["nomination"].pop(field, None)
@@ -422,6 +448,18 @@ def start_project(request: Opportunity, x_org_id: Annotated[str | None, Header(a
     key = [str(request.snapshot_id), request.nct, request.asset.casefold()]
     with store.session_scope() as session:
         session.execute(text("BEGIN IMMEDIATE"))
+        handoff = None
+        if request.decision_origin:
+            origin = request.decision_origin
+            parent = store.get_project(session, origin.project_id)
+            if not parent or parent["org_id"] != org_id or (grants is not None and origin.project_id not in grants):
+                raise HTTPException(404, "未找到获准访问的来源项目。")
+            handoff = signed_alternative(session, origin.project_id, origin.decision_id)
+            if (str(request.snapshot_id) != handoff["snapshot"]["id"] or request.nct != handoff["nct"]
+                    or request.asset.casefold() != handoff["asset"].casefold()):
+                raise HTTPException(409, "拟评估资产、登记号或快照与签决不一致。")
+            record["decision_origin"] = {**origin.model_dump(), "version": handoff["version"], "basis": handoff["basis"]}
+            record["screened_count"] = len(handoff["snapshot"]["items"])
         for existing in store.list_projects(session, org_id):
             if grants is not None and existing["project_id"] not in grants:
                 continue
@@ -432,7 +470,9 @@ def start_project(request: Opportunity, x_org_id: Annotated[str | None, Header(a
         project = store.create_project(session, name=f"{request.asset} · 机会评估"[:200],
                                        asset_name=request.asset, indication=request.criteria.condition,
                                        phase=request.phase, org_id=org_id, meta={"opportunity_key": key, "opportunity": record})
-        if request.screened_set:
+        if handoff:
+            store.save_screening_snapshot(session, project["project_id"], handoff["snapshot"])
+        elif request.screened_set:
             snapshot = request.screened_set.model_dump(mode="json", exclude_unset=True)
             snapshot.update(id=str(request.snapshot_id), criteria=record["criteria"], screening_origin=record["screening_origin"],
                             registry_intervention=record["registry_intervention"])

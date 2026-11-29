@@ -50,7 +50,7 @@ function validationDecisionHtml(data) {
   const latest=data.decisions[0]?.after;
   const history=data.decisions.map(e=>{
     const d=e.after;
-    return `<details><summary>决定 v${d.version} · ${decisionActions[d.action]} · ${esc(d.signer)}</summary>
+    return `<details data-signed-decision="${esc(e.event_id)}"><summary>决定 v${d.version} · ${decisionActions[d.action]} · ${esc(d.signer)}</summary>
       <p>签署凭据 · ${esc(d.signed_reference)}<br>登记 · ${esc(e.actor)} · ${esc(fmtDate(e.ts))}<br>决定理由 · ${esc(d.reason)}</p>
       ${d.priority?`<p>验证后的候选排序 · ${esc(priorityOutcomes[d.priority.outcome])}<br>排序判断依据 · ${esc(d.priority.basis)}</p>`:''}
       ${d===latest && d.priority?.outcome==='switch'?`<a href="#/discovery?${esc(new URLSearchParams({decisionProject:data.projectId,decision:e.event_id}).toString())}">按此决定打开备选资产尽调草稿</a>`:''}

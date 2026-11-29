@@ -584,7 +584,7 @@ def create_app() -> FastAPI:
     from .public_events import router as public_events_router
     app.include_router(public_events_router)
     from .research import router as research_router
-    from .discovery import nomination_questions, router as discovery_router
+    from .discovery import nomination_questions, signed_alternative, router as discovery_router
     app.include_router(discovery_router)
     from .pilot import router as pilot_router
     app.include_router(pilot_router)
@@ -1399,23 +1399,7 @@ def create_app() -> FastAPI:
     def alternative_handoff(project_id: str, decision_id: str):
         with store.session_scope() as session:
             _project_or_404(session, project_id)
-            decisions = store.list_review_events(session, project_id, limit=None, entity_type="validation_decision")
-            chosen = next((d for d in decisions if d["event_id"] == decision_id), None)
-            if not chosen:
-                raise HTTPException(404, "此项目中找不到指定签决。")
-            d = chosen["after"]
-            if (d.get("priority") or {}).get("outcome") != "switch" or any(
-                other["after"]["version"] > d["version"] for other in decisions
-            ):
-                raise HTTPException(409, "请按本项目最新签署的排序决定开展尽调。")
-            context = d["asset_context"]
-            snapshot = store.get_screening_snapshot(session, project_id)
-            if not snapshot or snapshot["id"] != context["snapshot_id"] or not any(
-                row["id"] == context["alternative_trial"] for row in snapshot["items"]
-            ):
-                raise HTTPException(409, "原始候选快照与已签决定不一致。")
-            return {"snapshot": snapshot, "nct": context["alternative_trial"], "asset": context["alternative_asset"],
-                    "basis": d["priority"]["basis"], "version": d["version"], "decision_id": decision_id}
+            return signed_alternative(session, project_id, decision_id)
 
     @project_api.get("/api/projects/{project_id}/candidate-sets")
     def list_candidate_sets(project_id: str):

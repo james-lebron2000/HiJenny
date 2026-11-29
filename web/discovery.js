@@ -814,6 +814,7 @@ function opportunityOrigin(record) {
   if (!record || !/^NCT[0-9]{8}$/.test(record.nct)) return '';
   return `<section class="card"><h2>机会来源与入选理由</h2>
     <p>${esc(record.rationale)}</p>${sharedCitationLinks(record)}
+    ${record.decision_origin?`<p>转入依据 · ${esc(record.decision_origin.basis)} · <a href="#/overview?${esc(new URLSearchParams({project:record.decision_origin.project_id,decision:record.decision_origin.decision_id}).toString())}">回看来源签决 v${esc(record.decision_origin.version)}</a></p>`:''}
     ${nominationRows(record).map(([label,value])=>`<p><strong>${label}</strong> · ${esc(value)}</p>`).join('')}<a href="${esc(sourceLink({id:record.nct}))}" target="_blank" rel="noopener noreferrer">${esc(record.nct)} · ${esc(record.trial_title)}</a>
     <p>登记申办方 ${esc(record.sponsor || '未披露')} · 登记更新 ${esc(record.updated || '未提供')} · 检索于 ${esc(fmtDate(record.retrieved))}</p>
     <p>筛选条件 · ${esc([record.criteria?.condition,record.criteria?.intervention,record.criteria?.population_terms,record.criteria?.phase,record.criteria?.sponsor,record.criteria?.country,record.criteria?.results && registryResultLabel(record.criteria.results==='Yes')].filter(Boolean).join(' / '))}</p>
@@ -962,6 +963,7 @@ function renderDiscovery() {
   const buyerStart=hashParams().get('start')==='buyer';
   let startingOrigin=null;
   const snapshots = history();
+  let decisionHandoff=null;
   let sharedOriginal=null;
   let snapshot = sharedProject || decisionProject ? null : requested ? snapshots.find(row => row.id === requested) : (trigger || buyerStart) ? null : snapshots[0];
   setView(`<section class="research-home" id="opportunities"><h1>筛选候选资产与潜在伙伴</h1>
@@ -1288,7 +1290,9 @@ function renderDiscovery() {
     const screened_set={created:snapshot.created,total:snapshot.total,pages:snapshot.pages,
       more_available:Boolean(snapshot.cursor || snapshot.more_available),items:snapshot.items};
     if (snapshot.buyer_rights) screened_set.buyer_rights=snapshot.buyer_rights;
-    const values={screened_set,asset:formData.get('asset'),rationale:formData.get('rationale'),nomination};
+    const origin=decisionHandoff?.snapshot.id===snapshot.id && decisionHandoff.nct===entry.id
+      ? {decision_origin:{project_id:decisionProject,decision_id:decisionId}} : {};
+    const values={...origin,screened_set,asset:formData.get('asset'),rationale:formData.get('rationale'),nomination};
     lock(true);
     try {
       const res=await api('/api/discovery/projects',jsonOptions('POST',{...values,snapshot_id:snapshot.id,screening_origin:snapshot.screening_origin,
@@ -1319,7 +1323,7 @@ function renderDiscovery() {
     lock(true);status.textContent='正在核对签决与提名时的快照…';
     api('/api/projects/'+encodeURIComponent(decisionProject)+'/decisions/'+encodeURIComponent(decisionId)+'/alternative').then(data=>{
       if (!root.isConnected) return;
-      snapshot=data.snapshot;paint();
+      decisionHandoff=data;snapshot=data.snapshot;paint();
       const index=snapshot.items.findIndex(row=>row.id===data.nct);
       const candidate=results.querySelector(`form[data-candidate="${index}"]`);
       candidate.elements.asset.value=data.asset;
