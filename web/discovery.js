@@ -1,9 +1,7 @@
 'use strict';
 
 // These are candidate registry terms. Only terms selected by the reviewer enter a query.
-function suggestScreenTerms(description) {
-  const terms=[];
-  const conditions=[
+const screenConditions=[
     [/非小细胞肺癌|non.small.cell lung cancer|\bNSCLC\b/i,'non-small cell lung cancer'],
     [/结直肠癌|大肠癌|colorectal cancer/i,'colorectal cancer'],
     [/乳腺癌|breast cancer/i,'breast cancer'],[/黑色素瘤|melanoma/i,'melanoma'],
@@ -16,9 +14,27 @@ function suggestScreenTerms(description) {
     [/慢性肾(?:脏)?病|chronic kidney disease/i,'chronic kidney disease'],
     [/阿尔茨海默病|alzheimer['’]?s? disease/i,"Alzheimer's disease"]
   ];
-  if (!conditions[0][0].test(description) && /肺癌|lung cancer/i.test(description))
+
+function suggestConditionJoin(description, terms) {
+  const diseases=terms.filter(t=>t.field==='condition');
+  if (diseases.length!==2) return 'AND';
+  const matches=diseases.map(t=>screenConditions.find(([,name])=>name===t.value)?.[0].exec(description));
+  if (!matches.every(Boolean)) return 'AND';
+  const [first,second]=matches.sort((a,b)=>a.index-b.index);
+  const between=description.slice(first.index+first[0].length,second.index).trim();
+  return /^(?:或(?:者)?|or|または|もしくは)$/i.test(between)?'OR':'AND';
+}
+
+function privateRightsClauses(description) {
+  return [...new Set(description.split(/[，,。；;！？!?\n]/).map(s=>s.trim()).filter(s=>
+    /权益|再许可|选择权|(?:开发|注册|商业化|转让|许可)权|\b(?:rights|licen[cs]ing rights|sublicen[cs]e)\b|開発権|販売権|導入権/i.test(s)))];
+}
+
+function suggestScreenTerms(description) {
+  const terms=[];
+  if (!screenConditions[0][0].test(description) && /肺癌|lung cancer/i.test(description))
     terms.push({field:'condition',value:'lung cancer'});
-  for (const [pattern,value] of conditions)
+  for (const [pattern,value] of screenConditions)
     if (pattern.test(description)) terms.push({field:'condition',value});
   for (const [pattern,value] of [[/脑转移|brain metastas(?:es|is)/i,'"brain metastases"'],
     [/肝转移|liver metastas(?:es|is)/i,'"liver metastases"'],[/微卫星稳定|\bMSS\b/i,'"microsatellite stable"'],
@@ -1027,20 +1043,24 @@ function renderDiscovery() {
     else intent.focus();
   }
   function showTerms(terms) {
-    if (!terms.length) {
+    const rights=privateRightsClauses(intent.value);
+    if (!terms.length && !rights.length) {
       suggestions.textContent='未识别适应症或人群词，请在下方直接填写公开检索条件。';
       return;
     }
     const joins=['condition','population_terms'].filter(field=>terms.filter(term=>term.field===field).length>1)
       .map(field=>`<label>${field==='condition'?'适应症':'人群关键词'}的组合方式<select data-join="${field}">
-        <option value="AND">全部符合（AND）</option><option value="OR">任一符合（OR）</option></select></label>`).join('');
+        <option value="AND">全部符合（AND）</option><option value="OR" ${field==='condition' && suggestConditionJoin(intent.value,terms)==='OR'?'selected':''}>任一符合（OR）</option></select></label>`).join('');
     suggestions.innerHTML='<p>选择要检索的词。若有排除条件，请在提交前核对检索式；目标权益与研究站点分别评估。</p>'+joins+
       terms.map(({field,value},i)=>`<label><input type="checkbox" data-term="${i}"> ${field==='condition'?'适应症':'登记全文'} · ${esc(value)}</label>`).join('')+
+      rights.map((clause,i)=>`<label><input type="checkbox" data-private-rights="${i}"> 买方目标权益（不加入登记检索式）· ${esc(clause)}</label>`).join('')+
+      (/人体数据|human data|ヒト.*データ/i.test(intent.value)?'<p>人体数据需回查实际结果和分析人群。仅凭这项要求无法指定试验阶段或登记结果状态。</p>':'')+
       '<button type="button" data-apply-terms>加入当前筛选条件</button><p role="status"></p>';
     suggestions.querySelector('[data-apply-terms]').onclick=()=>{
-      const selected=[...suggestions.querySelectorAll('input:checked')].map(box=>terms[Number(box.dataset.term)]);
+      const selected=[...suggestions.querySelectorAll('[data-term]:checked')].map(box=>terms[Number(box.dataset.term)]);
       const message=suggestions.querySelector('[role=status]');
-      if (!selected.length) {message.textContent='请先选择检索词。';return;}
+      const selectedRights=[...suggestions.querySelectorAll('[data-private-rights]:checked')].map(box=>rights[Number(box.dataset.privateRights)]);
+      if (!selected.length && !selectedRights.length) {message.textContent='请先选择检索词或目标权益。';return;}
       const edits=[];
       for (const field of ['condition','population_terms']) {
         const input=form.elements[field];
@@ -1050,6 +1070,12 @@ function renderDiscovery() {
         const group=values.join(' '+join+' ');
         const value=input.value.trim() ? '('+input.value.trim()+') AND ('+group+')' : group;
         if (value.length>input.maxLength) {message.textContent='合并后超过字段长度，请在筛选表单中调整。';return;}
+        edits.push([input,value]);
+      }
+      if (selectedRights.length) {
+        const input=form.querySelector('[data-buyer-rights]');
+        const value=[...new Set([...input.value.split('\n'),...selectedRights].filter(Boolean))].join('\n');
+        if (value.length>input.maxLength) {message.textContent='目标权益超过字段长度，请在下方调整。';return;}
         edits.push([input,value]);
       }
       for (const [input,value] of edits) input.value=value;

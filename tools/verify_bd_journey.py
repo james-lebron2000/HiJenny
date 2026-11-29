@@ -66,23 +66,28 @@ def replay(url, browser):
     expect(bd.locator("[data-case-action]")).to_contain_text("同意条款")
     bd.locator("[data-case-rights]").select_option("1")
     expect(bd.locator("[data-case-action]")).to_contain_text("临床复核")
-    buyer_description = "考虑溃疡性结肠炎或克罗恩病，希望取得中国权益"
+    buyer_description = "考虑溃疡性结肠炎或克罗恩病，已有初步人体数据，中国开发与注册权，商业化权益待议"
     bd.locator("#home-buyer-intent textarea").fill(buyer_description)
     bd.locator("#home-buyer-intent button").click()
     expect(bd.locator("#screen-intent")).to_have_value(buyer_description)
     assert bd.url.endswith("#/discovery?start=buyer")
     for box in bd.locator("#suggested-terms [data-term]").all():
         box.check()
-    bd.locator('[data-join="condition"]').select_option("OR")
+    expect(bd.locator('[data-join="condition"]')).to_have_value("OR")
+    expect(bd.locator("#suggested-terms")).to_contain_text("人体数据需回查")
+    for box in bd.locator("[data-private-rights]").all():
+        box.check()
     bd.locator("[data-apply-terms]").click()
     expect(bd.locator("[name=condition]")).to_have_value("ulcerative colitis OR Crohn's disease")
     expect(bd.locator("[name=country]")).to_have_value("")
-    buyer_rights = "中国开发与注册权，商业化权益待议"
-    bd.locator("[data-buyer-rights]").fill(buyer_rights)
+    buyer_rights = "中国开发与注册权\n商业化权益待议"
+    expect(bd.locator("[data-buyer-rights]")).to_have_value(buyer_rights)
+    expect(bd.locator("[name=phase]")).to_have_value("")
+    expect(bd.locator("[name=results]")).to_have_value("")
     with bd.expect_request("**/api/discovery/screen") as registry_request:
         bd.locator("#screen-form button[type=submit]").click()
     assert "buyer_rights" not in registry_request.value.post_data_json["criteria"]
-    assert buyer_rights not in str(registry_request.value.post_data_json)
+    assert all(clause not in str(registry_request.value.post_data_json) for clause in buyer_rights.splitlines())
     bd.get_by_text("项目成员共享的候选集").click()
     bd.locator("#review-project").select_option(project)
     bd.locator("#share-set").click()
@@ -124,7 +129,8 @@ def replay(url, browser):
     expect(compare.locator("tbody tr").nth(1).locator("td").nth(1)).to_contain_text("Funding ended")
     def model_questions(route):
         candidates = route.request.post_data_json["candidates"]
-        assert buyer_rights not in str(candidates) and "Synthetic counterargument" not in str(candidates)
+        assert all(clause not in str(candidates) for clause in buyer_rights.splitlines())
+        assert "Synthetic counterargument" not in str(candidates)
         route.fulfill(json={"model": "Synthetic gateway", "questions": [
             {"nct": c["nct"], "quote": c["excerpts"][0], "question": "Which source would resolve this?"}
             for c in candidates]})

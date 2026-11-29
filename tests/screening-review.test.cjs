@@ -41,6 +41,14 @@ test('local intent suggestions preserve prior treatment and separate commercial 
   assert.equal(suggest('中国独家选择权').length,0);
 });
 
+test('only a direct alternative between the two recognized indications suggests OR',()=>{
+  const select=runInNewContext(readFileSync(join(__dirname,'../web/discovery.js'),'utf8')+
+    '\n(text=>suggestConditionJoin(text,suggestScreenTerms(text)))');
+  assert.equal(select("Crohn’s disease or ulcerative colitis"),'OR');
+  assert.equal(select('溃疡性结肠炎与克罗恩病，中国或日本权益'),'AND');
+  assert.equal(select('溃疡性结肠炎或克罗恩病及黑色素瘤'),'AND');
+});
+
 test('review order retains nomination indices and the registry reason even for interrupted trials with posted results',()=>{
   const queue=runInNewContext(readFileSync(join(__dirname,'../web/discovery.js'),'utf8')+'\nscreeningQueue');
   const rows=[{}, {has_results:true}, {status:'WITHDRAWN',has_results:true,why_stopped:'Funding ended'}, {has_results:true}];
