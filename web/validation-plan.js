@@ -45,6 +45,29 @@ function resultEntry(plan,data) {
     <button class="btn" type="submit">保存结果回执</button><p role="status"></p></form></details>` : '')+'</section>';
 }
 
+const milestoneGuides={
+  preclinical:['临床前 · 候选提名','现有转化证据是否足以支持候选提名？','核对目标人群、可重复的支持证据和可开发性；列出候选提名必须满足的条件。'],
+  early:['早期人体 · 剂量与人群选择','现有人体证据能否支持选定剂量和人群进入概念验证？','核对暴露、耐受性、剂量选择依据及样本量，列出仍可能改变人群选择的不确定性。'],
+  poc:['概念验证 · 后续开发投入','在拟引进适应症和治疗线次中，获益与风险是否支持投入下一阶段？','核对分析分母、对照适用性、随访与主要偏差，预先写明足以改变投入决定的最低获益和可接受风险。'],
+  pivotal:['确证阶段 · 注册与区域开发','现有证据是否支持目标地区的注册路径，哪些差距会改变引进条件？','逐项核对目标地区、人群、关键终点、安全性及监管沟通凭据，指定必须补齐的证据。'],
+  marketed:['上市后 · 区域授权','已获批的地区、适应症和可授权益能否支持拟议交易？','核对批准文件、标签、权利链和上市后义务，分别列出已确认的权利及影响交易的缺口。']
+};
+
+function milestoneStage(phase) {
+  const normalized=String(phase || '').trim().toUpperCase().replace(/\s+/g,'');
+  return {PRECLINICAL:'preclinical','临床前':'preclinical',EARLY_PHASE1:'early',PHASE1:'early',
+    PHASE2:'poc',PHASE3:'pivotal',PHASE4:'marketed'}[normalized] || '';
+}
+
+function milestoneEditor(phase) {
+  const suggested=milestoneStage(phase);
+  return `<details><summary>按资产成熟度拟定下一里程碑</summary>
+    <p>阶段记录 · ${esc(phase || '未登记')}。请按拟交易的适应症和地区选择，再补充项目判定阈值。</p>
+    <label>拟评估的里程碑<select data-milestone><option value="">请选择</option>${Object.entries(milestoneGuides).map(([key,[label]])=>
+      `<option value="${key}" ${key===suggested?'selected':''}>${label}</option>`).join('')}</select></label>
+    <p data-milestone-preview></p><button type="button" data-apply-milestone>将建议填入空白项</button></details>`;
+}
+
 function decisionTasks(data) {
   const tasks=[];
   const latest=data.versions[0];
@@ -67,7 +90,7 @@ function decisionTasks(data) {
   return tasks;
 }
 
-function bindValidationPlan(section,projectId,opportunity) {
+function bindValidationPlan(section,projectId,opportunity,projectPhase) {
   const url='/api/projects/'+encodeURIComponent(projectId)+'/validation-plans';
   const host=section.querySelector('div');
   const summary=section.parentElement.querySelector('#decision-next');
@@ -138,6 +161,7 @@ function bindValidationPlan(section,projectId,opportunity) {
         <dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${resultEntry(v,data)}</details>`).join('');
       host.innerHTML=(history || '<p>本项目尚无冻结的验证方案。</p>')+validationDecisionHtml(data)+
         (data.can_edit ? `<form data-plan-editor><h3>${latest.version?'修订验证方案':'拟定首项验证'}</h3>
+        ${milestoneEditor(projectPhase || opportunity?.phase)}
         ${draft?'<p>方案已更新。下方保留了您的草稿，请展开上方最新版核对后提交。</p>':''}
         ${validationFields.map(([key,label])=>`<label>${label}<textarea required maxlength="3000" name="${key}">${esc((draft || latest)[key] || '')}</textarea></label>`).join('')}
         <label>登记人<input name="actor" required maxlength="120" value="${esc(data.gateway_user || draft?.actor || '')}" ${data.gateway_user?'readonly':''}></label>
@@ -172,10 +196,31 @@ function bindValidationPlan(section,projectId,opportunity) {
       if (!draft && !latest.version && opportunity?.nomination) {
         form.elements.materials.value=opportunity.nomination.decision_evidence || '';
       }
+      const stage=form.querySelector('[data-milestone]');
+      const apply=form.querySelector('[data-apply-milestone]');
+      const preview=form.querySelector('[data-milestone-preview]');
+      function showMilestone() {
+        const guide=milestoneGuides[stage.value];
+        preview.textContent=guide ? guide.slice(1).join(' ') : '';
+        apply.disabled=!guide;
+      }
+      stage.onchange=showMilestone;
+      showMilestone();
+      apply.onclick=()=>{
+        const [,question,criteria]=milestoneGuides[stage.value];
+        const filled=[];
+        for (const [key,value] of Object.entries({question,criteria})) {
+          if (!form.elements[key].value.trim()) {
+            form.elements[key].value=value;
+            filled.push(validationFields.find(([field])=>field===key)[1]);
+          }
+        }
+        form.querySelector('[role=status]').textContent=filled.length ? '已填入：'+filled.join('、') : '问题和判定标准均已有内容，可参照上方建议修订。';
+      };
       form.onsubmit=async event=>{
         event.preventDefault();
         const fields=Object.fromEntries(new FormData(form));
-        const button=form.querySelector('button');
+        const button=form.querySelector('[type=submit]');
         button.disabled=true;
         try {
           await api(url,jsonOptions('POST',{...fields,expected_version:latest.version || 0}));

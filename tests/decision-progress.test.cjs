@@ -35,3 +35,10 @@ test('decision export follows frozen links and rejects missing reviews',()=>{
   data.reviews[1].entity_id='unrelated';
   assert.throws(()=>exportDecision(data,'project1',decision),/记录不完整/);
 });
+
+test('milestone guidance leaves ambiguous or missing stage for the project team',()=>{
+  const stage=runInNewContext(readFileSync(join(__dirname,'../web/validation-plan.js'),'utf8')+'\nmilestoneStage');
+  for (const [input,expected] of [['临床前','preclinical'],['Early_Phase1','early'],['Phase 2','poc'],['PHASE3','pivotal'],['PHASE4','marketed'],['PHASE1 / PHASE2',''],['NA',''],['','']]) {
+    assert.equal(stage(input),expected);
+  }
+});

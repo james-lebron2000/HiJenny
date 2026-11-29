@@ -815,7 +815,7 @@ async function renderOverview(seq) {
     state.stats = data.stats;
     updateSidebarBadges();
     setView(overviewHtml(data));
-    bindValidationPlan($('#validation-plan'),state.projectId,data.project.meta?.opportunity);
+    bindValidationPlan($('#validation-plan'),state.projectId,data.project.meta?.opportunity,data.project.phase);
     bindProjectScreening($('#project-screening'),state.projectId,data.project.meta?.opportunity?.nct);
     const nav = $$('.nav-item[data-nav]');
     nav.forEach((btn) => btn.classList.toggle('active', btn.dataset.nav === 'overview'));
