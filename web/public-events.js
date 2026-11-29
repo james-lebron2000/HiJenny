@@ -982,6 +982,13 @@ function renderPublicEvents() {
           }
         }
         if (r.category==='primary-outcomes') {
+          const updates=archivedEstimateChanges(r.previous?.primary_outcomes,r.value?.primary_outcomes);
+          if (updates.length) {
+            const changes=document.createElement('section');
+            changes.innerHTML='<h4>可配对登记分析的字段变化</h4>'+
+              registryTable(['终点','观察期限','登记组别','效应量类型','字段','上次归档','本次归档'],updates);
+            card.append(changes);
+          }
           for (const [label, version] of [['本次归档',r.value],['上次归档',r.previous]]) {
             for (const measure of version?.primary_outcomes || []) {
               const {rows,denoms}=measureRows(measure);

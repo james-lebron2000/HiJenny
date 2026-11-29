@@ -41,3 +41,16 @@ test('selected outcome comparison retains analysis context, missing fields and g
   assert.equal(byLabel.get('分析分母').length,1);
   assert.equal(byLabel.get('离散量或区间类型'),undefined);
 });
+
+test('highlight archived interval revisions only for uniquely comparable estimates',()=>{
+  const changes=runInNewContext(source+'\narchivedEstimateChanges');
+  const measure={title:'Change',timeFrame:'Week 12',groups:[{id:'A',title:'Dose'},{id:'B',title:'Control'}],
+    analyses:[{groupIds:['A','B'],paramType:'LS mean difference',ciUpperLimit:'0.97',paramValue:'-0.18'}]};
+  const updated=structuredClone(measure);
+  updated.analyses[0].ciUpperLimit='1.04';
+  assert.deepEqual(Array.from(changes([measure],[updated])[0]).slice(-3),['区间上限','0.97','1.04']);
+  assert.equal(changes([measure],[]).length,0);
+  assert.equal(changes([measure,measure],[updated]).length,0);
+  updated.groups[0].title='Other dose';
+  assert.equal(changes([measure],[updated]).length,0);
+});

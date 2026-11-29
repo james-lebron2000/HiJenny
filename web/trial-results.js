@@ -50,6 +50,37 @@ function analysisRows(measure, labels=analysisFields) {
   }));
 }
 
+// Pair only unambiguous analyses with the same endpoint, time frame, group
+// definitions and comparison description. Preserve the registry's numeric text.
+function archivedEstimateChanges(previous,current) {
+  const index=measures=>{
+    const comparisons=new Map();
+    for (const m of measures || []) {
+      if (!m.title || !m.timeFrame) continue;
+      const groups=new Map((m.groups || []).map(g=>[g.id,g.title]));
+      for (const a of m.analyses || []) {
+        if (!a.paramType || !a.groupIds?.length || !a.groupIds.every(id=>groups.get(id))) continue;
+        const arms=a.groupIds.map(id=>[id,groups.get(id)]);
+        const key=JSON.stringify([m.title,m.timeFrame,m.populationDescription,m.unitOfMeasure,arms,a.paramType,
+          a.groupDescription,a.statisticalMethod,a.nonInferiorityType,a.estimateComment]);
+        comparisons.set(key,comparisons.has(key)?null:{a,title:m.title,time:m.timeFrame,arms});
+      }
+    }
+    return comparisons;
+  };
+  const before=index(previous), rows=[];
+  for (const [key,now] of index(current)) {
+    const old=before.get(key);
+    if (!old || !now) continue;
+    for (const field of ['paramValue','ciPctValue','ciNumSides','ciLowerLimit','ciUpperLimit','pValue']) {
+      if (old.a[field]===now.a[field]) continue;
+      rows.push([now.title,now.time,now.arms.map(g=>g.join(' · ')).join(' / '),now.a.paramType,
+        analysisFields[field],old.a[field],now.a[field]]);
+    }
+  }
+  return rows;
+}
+
 const outcomeHeaders=['分层或类别','结果组','登记值','单位','离散量','下限','上限','原注'];
 const denomHeaders=['适用范围','结果组','分析分母','分母单位'];
 const safetyHeaders=['类别','报告组','受影响人数','风险人数'];
