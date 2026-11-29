@@ -811,6 +811,9 @@ function sharedCitationLinks(record) {
 }
 
 function opportunityOrigin(record) {
+  if (record?.kind==='partner') return `<section class="card"><h2>合作资产来源与入选理由</h2>
+    <p>${esc(record.asset)} · ${esc(record.phase)}</p><p>项目内来源 · ${esc(record.source_reference)}</p><p>${esc(record.rationale)}</p>
+    ${nominationRows(record).filter(([,value])=>value!=='未登记').map(([label,value])=>`<p><strong>${label}</strong> · ${esc(value)}</p>`).join('')}</section>`;
   if (!record || !/^NCT[0-9]{8}$/.test(record.nct)) return '';
   return `<section class="card"><h2>机会来源与入选理由</h2>
     <p>${esc(record.rationale)}</p>${sharedCitationLinks(record)}

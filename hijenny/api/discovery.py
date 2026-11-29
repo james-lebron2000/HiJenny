@@ -279,7 +279,8 @@ def nomination_questions(record):
     if not nomination:
         return []
     asset = record["asset"]
-    trial = record["nct"]
+    trial = record.get("nct")
+    subject = f"{asset} 与登记 {trial}" if trial else asset
     rights = nomination.get("rights_needed", "")
     gap = nomination.get("rights_unknown", "")
     established = nomination.get("confirmed_terms")
@@ -304,7 +305,7 @@ def nomination_questions(record):
                       required_documents=rights_docs),
         QuestionDraft(dedup_key="nomination:validation", source="nomination", owner=Owner.CLINICAL,
                       priority=Priority.HIGH, category="首项验证",
-                      question=f"就 {asset} 与登记 {trial}，请确认涉及的研究组别、可供独立复核的资料、授权用途与交付日期。",
+                      question=f"就 {subject}，请确认涉及的研究组别、可供独立复核的资料、授权用途与交付日期。",
                       rationale="决定能否启动首项验证。需取得的证据："+nomination["decision_evidence"]+
                                 "。需回应的反对理由："+nomination["counterargument"],
                       required_documents=validation_docs)

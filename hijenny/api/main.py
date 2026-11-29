@@ -35,7 +35,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from hijenny import config, exports, pipeline, reporting, store
 from sqlalchemy import text
-from hijenny.api.discovery import CandidateReviewSnapshot
+from hijenny.api.discovery import CandidateReviewSnapshot, Nomination
 from hijenny.api.org_scope import PrivateProjectCachePolicy, check_project_role, gateway_user, project_grants, request_org, require_project, review_actor
 from hijenny.parse_coverage import pdf_review_ranges
 from hijenny import diligence
@@ -404,7 +404,15 @@ VerificationLit = Literal["pending", "verified", "failed", "unverifiable"]
 CoverageStatusLit = Literal["sufficient", "partial", "not_found", "not_applicable", "not_reviewed"]
 
 
+class PartnerOpportunity(BaseModel):
+    submission_id: UUID
+    source_reference: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=1000)]
+    rationale: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=3000)]
+    nomination: Nomination
+
+
 class ProjectCreate(BaseModel):
+    partner_opportunity: PartnerOpportunity | None = None
     name: str = Field(min_length=1, max_length=200)
     asset_name: str = Field(default="", max_length=200)
     indication: str = Field(default="", max_length=200)
@@ -670,15 +678,34 @@ def create_app() -> FastAPI:
     def create_project(request: Request, payload: ProjectCreate, x_org_id: str | None = Header(default=None, alias="X-Org-Id")):
         if project_grants(request.headers.get("X-Project-Ids")) is not None:
             raise HTTPException(403, "新建项目需要组织级编辑授权。")
+        org = request_org(x_org_id) or payload.org_id
+        meta = dict(payload.meta)
         with store.session_scope() as session:
+            if partner := payload.partner_opportunity:
+                if not all(v.strip() for v in (payload.asset_name, payload.indication, payload.phase)):
+                    raise HTTPException(422, "请填写合作资产名称、适应症和当前成熟度。")
+                if partner.nomination.alternative_trial:
+                    raise HTTPException(422, "同批试验比较请从候选快照发起。")
+                session.execute(text("BEGIN IMMEDIATE"))
+                submission = str(partner.submission_id)
+                opportunity = {"kind": "partner", "asset": payload.asset_name.strip(), "phase": payload.phase.strip(),
+                               "source_reference": partner.source_reference, "rationale": partner.rationale,
+                               "nomination": partner.nomination.model_dump(exclude_defaults=True)}
+                for prior in store.list_projects(session, org):
+                    if prior["meta"].get("partner_submission") == submission:
+                        if (prior["meta"].get("opportunity") != opportunity or prior["name"] != payload.name.strip()
+                                or prior["indication"] != payload.indication.strip()):
+                            raise HTTPException(409, "此草稿编号已用于其他内容。")
+                        return {"project": prior}
+                meta.update(partner_submission=submission, opportunity=opportunity)
             project = store.create_project(
                 session,
                 name=payload.name.strip(),
-                org_id=request_org(x_org_id) or payload.org_id,
+                org_id=org,
                 asset_name=payload.asset_name.strip(),
                 indication=payload.indication.strip(),
                 phase=payload.phase.strip(),
-                meta=payload.meta or {},
+                meta=meta,
             )
         return {"project": project}
 
@@ -1386,7 +1413,7 @@ def create_app() -> FastAPI:
             fields["asset_context"] = {
                 "project_name": project["name"], "asset": project.get("asset_name") or opportunity.get("asset"),
                 "indication": project.get("indication"), "phase": project.get("phase"),
-                **{k: opportunity[k] for k in ("nct", "snapshot_id", "rationale", "retrieved") if opportunity.get(k)},
+                **{k: opportunity[k] for k in ("nct", "snapshot_id", "rationale", "retrieved", "source_reference") if opportunity.get(k)},
                 **{k: nomination[k] for k in ("team_capability", "capability_reference", "resource_gap",
                     "alternative_trial", "alternative_asset", "preference_reason", "reversal_condition",
                     "counterargument", "decision_evidence", "rights_needed", "rights_unknown", "public_terms",

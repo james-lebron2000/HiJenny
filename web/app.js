@@ -406,13 +406,17 @@ async function renderProjects(seq) {
       <div class="card">
         <div class="card-head"><h2>New due-diligence project</h2><span class="sub">One project per asset / package</span></div>
         <div class="card-body">
-          <form data-form="create-project">
+          <form data-form="create-project" data-submission="${crypto.randomUUID()}">
             <div class="form-grid">
               <div class="field"><label for="np-name">Project name *</label><input id="np-name" name="name" required minlength="1" placeholder="e.g. ABC-101 NSCLC Phase 2" /></div>
               <div class="field"><label for="np-asset">Asset</label><input id="np-asset" name="asset_name" placeholder="e.g. ABC-101" /></div>
               <div class="field"><label for="np-indication">Indication</label><input id="np-indication" name="indication" placeholder="e.g. NSCLC" /></div>
               <div class="field"><label for="np-phase">Phase</label><input id="np-phase" name="phase" placeholder="e.g. Phase 2" /></div>
             </div>
+            <details><summary>登记来自合作方的资产机会（可选）</summary>
+              <p>适用于技术转移、临床前候选或其他合作线索。请在上方填写资产、适应症和阶段（如“临床前”）。</p>
+              ${[['source_reference','项目内来源文件、版本和位置'],['rationale','为什么值得投入尽调'],['counterargument','最强反对理由'],['decision_evidence','首项验证需要取得的证据'],['rights_needed','希望取得的权益'],['rights_unknown','待核权益或限制']].map(([key,label])=>`<label>${label}<textarea name="${key}" maxlength="${key==='source_reference'?1000:3000}"></textarea></label>`).join('')}
+            </details>
             <div style="margin-top:14px;display:flex;gap:8px;justify-content:flex-end">
               <button class="btn ghost" type="button" data-action="toggle-create-project">Cancel</button>
               <button class="btn primary" type="submit">Create project</button>
@@ -1976,6 +1980,14 @@ async function handleSubmit(form, formEl) {
       phase: String(data.get('phase') || '').trim(),
     };
     if (!payload.name) { toast('Project name is required', 'warn'); return; }
+    const fields=['source_reference','rationale','counterargument','decision_evidence','rights_needed','rights_unknown'];
+    const values=Object.fromEntries(fields.map(k=>[k,data.get(k).trim()]));
+    if (Object.values(values).some(Boolean)) {
+      const missing=[...['asset_name','indication','phase'].filter(k=>!payload[k]),...fields.filter(k=>!values[k])];
+      if (missing.length) {toast('请补齐合作资产资料及上方资产、适应症和阶段','warn');formEl.elements[missing[0]].focus();return;}
+      const {source_reference,rationale,...nomination}=values;
+      payload.partner_opportunity={submission_id:formEl.dataset.submission,source_reference,rationale,nomination};
+    }
     const res = await api('/api/projects', jsonOptions('POST', payload));
     selectProject(res.project.project_id);
     localStorage.setItem('hijenny.project', state.projectId);
@@ -1985,7 +1997,7 @@ async function handleSubmit(form, formEl) {
     state.projectPermissions = list.permissions || {};
     state.projects = list.projects || [];
     toast('Project created', 'ok');
-    nav('upload');
+    nav(payload.partner_opportunity?'overview':'upload');
   } catch (error) {
     toast(error.message || String(error), 'err');
   }

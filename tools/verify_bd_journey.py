@@ -422,6 +422,31 @@ def replay(url, browser):
     assert superseding.ok, superseding.text()
     assert bd.request.post(url + "/api/discovery/projects", data=payload).status == 409
 
+    bd.goto(url + "/#/projects")
+    bd.locator('[data-action="toggle-create-project"]').first.click()
+    direct = bd.locator('[data-form="create-project"]')
+    direct.locator("summary").click()
+    for key, value in {"name": "Synthetic partner intake", "asset_name": "Synthetic preclinical asset",
+                       "indication": "Synthetic indication", "phase": "临床前", "source_reference": "Partner deck v2 p.4",
+                       "rationale": "Review preclinical package", "counterargument": "Exposure evidence incomplete",
+                       "decision_evidence": "Independent review of exposure data", "rights_needed": "Regional development",
+                       "rights_unknown": "Sublicensing unknown"}.items():
+        direct.locator(f"[name={key}]").fill(value)
+    with bd.expect_request("**/api/projects") as intake:
+        direct.locator("button[type=submit]").click()
+    expect(bd.get_by_text("合作资产来源与入选理由")).to_be_visible()
+    expect(bd.get_by_text("项目内来源 · Partner deck v2 p.4")).to_be_visible()
+    partner_id = parse_qs(urlsplit(bd.url).fragment.split("?", 1)[1])["project"][0]
+    repeated = bd.request.post(url+"/api/projects", data=intake.value.post_data_json)
+    assert repeated.ok and repeated.json()["project"]["project_id"] == partner_id
+    bd.locator("#nomination-questions").click()
+    expect(bd.locator("#nomination-questions + div")).to_contain_text("Synthetic preclinical asset")
+    questions = bd.request.post(f"{url}/api/projects/{partner_id}/nomination-questions").json()["questions"]
+    assert any("可开发性" in doc for q in questions for doc in q["required_documents"])
+    bd.locator("#decision-next [data-next=plan]").click()
+    expect(bd.locator("[data-plan-editor]")).to_contain_text("临床前 · 候选提名")
+    expect(bd.locator("[data-plan-editor] [name=materials]")).to_have_value("Independent review of exposure data")
+
 
 def fill_textareas(form):
     for field in form.locator("textarea").all():

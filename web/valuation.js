@@ -325,7 +325,9 @@ async function renderValuation(seq) {
           for (const r of v.question.replies) lines.push(r.ts+' · '+r.actor+' · '+r.note,r.filename+' · '+r.locator+' · '+r.event_id);
         }
         if (late.length) lines.push('', '本版含估值日后披露的依据', ...late);
-        if (v.origin) lines.push('', '机会筛选快照 '+v.origin.snapshot_id, v.origin.asset, v.origin.rationale, ...nominationRows(v.origin).map(([label,value])=>label+' · '+value),
+        if (v.origin?.kind==='partner') lines.push('', '合作机会来源 '+v.origin.source_reference, v.origin.asset, v.origin.rationale,
+          ...nominationRows(v.origin).map(([label,value])=>label+' · '+value));
+        else if (v.origin) lines.push('', '机会筛选快照 '+v.origin.snapshot_id, v.origin.asset, v.origin.rationale, ...nominationRows(v.origin).map(([label,value])=>label+' · '+value),
           v.origin.trial_title, sourceLink({id:v.origin.nct}), '检索时间 '+v.origin.retrieved);
         for (const r of v.disclosures || []) lines.push('', '公开交易依据 · '+disclosureText(r), r.url, '公开动态编号 '+r.id,archiveUrl(r));
         for (const deal of v.deals || []) {

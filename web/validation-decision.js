@@ -5,7 +5,7 @@ const priorityOutcomes={keep:'维持当前资产优先',switch:'优先评估备�
 const decisionActions={negotiate:'继续谈判',adjust:'调整条件',develop:'进入开发',verify:'补充验证',terminate:'终止'};
 
 const decisionContextLabels={project_name:'项目名称',asset:'药物资产',indication:'项目适应症',phase:'项目阶段',
-  nct:'提名登记号',snapshot_id:'候选快照编号',retrieved:'筛选取回时间',rationale:'提名理由',
+  source_reference:'合作机会来源',nct:'提名登记号',snapshot_id:'候选快照编号',retrieved:'筛选取回时间',rationale:'提名理由',
   team_capability:'团队可投入能力',capability_reference:'能力确认凭据',resource_gap:'资源缺口',
   counterargument:'提名时的反对理由',decision_evidence:'提名时所需证据',rights_needed:'拟取得权益',
   rights_unknown:'待核权益',public_terms:'提名时公开披露的条款',public_reference:'公开披露依据',
