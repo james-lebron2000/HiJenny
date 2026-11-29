@@ -86,6 +86,8 @@ def test_freeze_retry_revision_scope_and_history(tmp_path, monkeypatch):
     decision = dict(actor="recorder", signer="Committee chair", signed_reference="Synthetic signed minutes v1 p.2",
                     action="verify", reason="Resolve independent disagreement", expected_version=0,
                     review_ids=[summary["reviews"][0]["event_id"]], previous=before, updated=after)
+    assert client.post(decision_url, json=dict(decision, action="nominate", nominated_candidate="TEST-01"), headers=headers).status_code == 422
+    assert client.post(decision_url, json=dict(decision, nominated_candidate="TEST-01"), headers=headers).status_code == 422
     assert client.post(decision_url, json=dict(decision, review_ids=["unknown"]), headers=headers).status_code == 409
     with ThreadPoolExecutor(max_workers=2) as pool:
         saved = list(pool.map(lambda _: client.post(decision_url, json=decision, headers=headers), range(2)))

@@ -484,6 +484,40 @@ def replay(url, browser):
     bd.locator("#decision-next [data-next=plan]").click()
     expect(bd.locator("[data-plan-editor]")).to_contain_text("临床前 · 候选提名")
     expect(bd.locator("[data-plan-editor] [name=materials]")).to_have_value("Independent review of exposure data")
+    partner_plan = bd.locator("[data-plan-editor]")
+    partner_plan.get_by_text("按资产成熟度拟定下一里程碑").click()
+    partner_plan.locator("[data-milestone]").select_option("preclinical")
+    fill_textareas(partner_plan)
+    partner_plan.locator("[name=actor]").fill("Translational lead")
+    partner_plan.locator("button[type=submit]").click()
+    bd.get_by_text("版本 1 · Translational lead", exact=False).click()
+    bd.get_by_text("登记本版观察结果").click()
+    partner_result = bd.locator("[data-result-plan]")
+    fill_textareas(partner_result)
+    partner_result.locator("[name=actor]").fill("Translational lead")
+    partner_result.locator("[name=data_cutoff]").fill("2026-11-28")
+    partner_result.locator("[name=outcome]").select_option("favorable")
+    partner_result.locator("button[type=submit]").click()
+    bd.get_by_text("登记独立复核意见").click()
+    partner_review = bd.locator("[data-review-result]")
+    fill_textareas(partner_review)
+    partner_review.locator("[name=assessment]").select_option("agree")
+    partner_review.locator("[name=actor]").fill("Independent reviewer")
+    partner_review.locator("button[type=submit]").click()
+    bd.locator("#decision-next [data-next=decision]").click()
+    signed = bd.locator("[data-decision-editor]")
+    signed.locator("[name=action]").select_option("nominate")
+    for field in signed.locator("input,textarea").all():
+        field.fill("Synthetic " + field.get_attribute("name"))
+    signed.locator("[name=nominated_candidate]").fill("Candidate TEST-01")
+    signed.locator("button[type=submit]").click()
+    bd.get_by_text("决定 v1 · 批准候选提名", exact=False).click()
+    with bd.expect_download() as nominated_report:
+        bd.get_by_text("下载本版内部评审记录").click()
+    nomination_text = nominated_report.value.path().read_text(encoding="utf-8")
+    assert "获批候选物标识：Candidate TEST-01" in nomination_text
+    assert "验证对应里程碑：临床前 · 候选提名" in nomination_text
+
 
 
 def fill_textareas(form):

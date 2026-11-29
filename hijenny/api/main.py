@@ -596,7 +596,8 @@ class ValidationDecision(BaseModel):
     actor: str = Field(min_length=1, max_length=120)
     signer: PlanText
     signed_reference: PlanText
-    action: Literal["negotiate", "adjust", "develop", "verify", "terminate"]
+    action: Literal["negotiate", "adjust", "develop", "verify", "terminate", "nominate"]
+    nominated_candidate: PlanText | None = None
     reason: PlanText
     expected_version: int = Field(ge=0)
     review_ids: list[str] = Field(min_length=1)
@@ -1417,9 +1418,18 @@ def create_app() -> FastAPI:
         with store.session_scope() as session:
             session.execute(text("BEGIN IMMEDIATE"))
             project = _project_or_404(session, project_id)
-            results = store.list_review_events(session, project_id, limit=None, entity_type="validation_result")
-            if not any(e["event_id"] == result_id for e in results):
+            results = store.list_review_events(session, project_id, entity_type="validation_result", event_id=result_id)
+            if not results:
                 raise HTTPException(404, "未找到本项目的结果回执。")
+            if payload.action == "nominate":
+                plans = store.list_review_events(session, project_id, entity_type="validation_plan",
+                                                 event_id=results[0]["entity_id"])
+                if not plans or plans[0]["after"].get("milestone") != "preclinical":
+                    raise HTTPException(422, "批准候选提名须引用候选提名里程碑的验证回执。")
+                if not payload.nominated_candidate:
+                    raise HTTPException(422, "请填写已签文件中的候选物标识。")
+            elif payload.nominated_candidate:
+                raise HTTPException(422, "候选物标识仅用于批准候选提名的签决。")
             decisions = store.list_review_events(session, project_id, limit=None, entity_type="validation_decision")
             for event in decisions:
                 submitted = {k: v for k, v in event["after"].items() if k != "asset_context"}
