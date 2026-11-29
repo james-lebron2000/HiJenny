@@ -225,6 +225,13 @@ def test_nomination_questions_preserve_review_and_scope(tmp_path, monkeypatch):
         assert client.post(request_url, headers=headers).json()["questions"][2] == extra
         route_ids.add(extra["question_id"])
     assert len(route_ids) == 3
+    for supply, label in [("seller_supply", "卖方供货"), ("tech_transfer", "技术转移")]:
+        combined = f"{url}?rights_route=assignment&supply_route={supply}"
+        packet = client.post(combined, headers=headers).json()["questions"]
+        assert packet[2]["question_id"] in route_ids and packet[3]["category"] == label
+        assert packet[3]["owner"] == "CMC / Manufacturing" and packet[3]["status"] == "draft"
+        assert client.post(combined, headers=headers).json()["questions"] == packet
+    assert client.post(f"{url}?supply_route=unknown", headers=headers).status_code == 422
     assert client.post(f"{url}?rights_route=unknown", headers=headers).status_code == 422
 
 

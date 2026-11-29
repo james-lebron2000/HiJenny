@@ -559,8 +559,10 @@ def replay(url, browser):
     repeated = bd.request.post(url+"/api/projects", data=intake.value.post_data_json)
     assert repeated.ok and repeated.json()["project"]["project_id"] == partner_id
     bd.locator("#rights-route").select_option("reversion")
+    bd.locator("#supply-route").select_option("tech_transfer")
     bd.locator("#nomination-questions").click()
     expect(bd.locator("#nomination-questions + div")).to_contain_text("回转后保留的再许可")
+    expect(bd.locator("#nomination-questions + div")).to_contain_text("停止供货的触发条件")
     expect(bd.locator("#nomination-questions + div")).to_contain_text("Synthetic preclinical asset")
     questions = bd.request.post(f"{url}/api/projects/{partner_id}/nomination-questions").json()["questions"]
     translational = next(q for q in questions if q["owner"] == "Translational Research")

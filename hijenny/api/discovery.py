@@ -314,7 +314,24 @@ _RIGHTS_REQUESTS = {
 }
 
 
-def nomination_questions(record, rights_route: RightsRoute | None = None):
+SupplyRoute = Literal["seller_supply", "tech_transfer"]
+
+_SUPPLY_REQUESTS = {
+    "seller_supply": (
+        "卖方供货", "请说明拟供货地区、责任主体、可承诺的数量和交付时间，以及供应中断时由谁承担责任。",
+        ["注明适用资产、地区、数量、交期与有效期的供货承诺或报价",
+         "供货及质量协议中关于放行、变更通知、短缺处理和替代供应的责任条款"],
+        "核对有凭据的交付时间与下一开发里程碑；若无法覆盖，评估备用供应或修改交易条件。"),
+    "tech_transfer": (
+        "技术转移", "请说明哪些资料及使用权可交付给拟议承接方，双方如何验收，过渡期间由谁供货。",
+        ["列明资产、资料版本、可使用的接收方及第三方限制的交付目录",
+         "双方的交接责任、验收条件、费用与时间表，以及未决事项",
+         "过渡供货安排、停止供货的触发条件与延迟交接时的责任条款"],
+        "由承接方按交付目录核对可用资料、权利及验收缺口，再决定是否承诺转移预算和付款节点。"),
+}
+
+
+def nomination_questions(record, rights_route: RightsRoute | None = None, supply_route: SupplyRoute | None = None):
     nomination = record.get("nomination")
     if not nomination:
         return []
@@ -370,6 +387,12 @@ def nomination_questions(record, rights_route: RightsRoute | None = None):
             priority=Priority.HIGH, category=category, question=f"就 {asset}，{question}",
             rationale=f"核对买方拟评估的{category}路径。买方目标：{rights}。待核限制：{gap}。",
             required_documents=documents))
+    if supply_route:
+        category, question, documents, rationale = _SUPPLY_REQUESTS[supply_route]
+        drafts.append(QuestionDraft(
+            dedup_key=f"nomination:supply:{supply_route}", source="nomination", owner=Owner.CMC,
+            priority=Priority.HIGH, category=category, question=f"就 {asset}，{question}",
+            rationale=rationale, required_documents=documents))
     return drafts
 
 
