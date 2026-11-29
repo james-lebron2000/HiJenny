@@ -235,6 +235,12 @@ async function renderHome() {
     const params=new URLSearchParams({...filters,asset:name,lang,task});
     return `<a href="#/home?${esc(params.toString())}">${esc(label)}</a>`;
   }).join(' · ');
+  const caseText={
+    zh:['公开案例 · NX-13 中国引进评估','II 期主要终点的两个剂量组与安慰剂比较，90% 置信区间均跨零。中国地区曾授出独家许可。报价前，临床团队需要核对获益证据，BD 需要核实现行签约权限。','查看登记结果','回查中国权益披露','从这项试验开始筛选'],
+    en:['Public case · evaluating NX-13 for China','Both 90% confidence intervals for the phase 2 primary endpoint comparisons with placebo included zero. An exclusive regional licence was previously disclosed. The buyer needs to review clinical benefit and establish who can grant rights today.','Review trial results','Trace the China licence disclosures','Start a screen from this trial'],
+    ja:['公開事例 · NX-13 の中国導入評価','第II相試験の主要評価項目では、両用量群とプラセボ群との差の90%信頼区間がゼロを含みました。中国での独占ライセンスの開示があり、価格提示には臨床的利益と現在の契約権限の確認が必要です。','登録結果を確認','中国の権利開示を確認','この試験から候補を検索']
+  }[lang];
+  const caseResult='636a20680aafc0ae11e3325e81a1757041956371531c3f3400536712c23769d0';
   setView(`<section class="research-home task-home" lang="${lang}">
     <header><h1>${copy.title}</h1><nav aria-label="Language">${[['zh','中文'],['en','English'],['ja','日本語']].map(([code,name])=>
       `<a href="#/home?${esc(new URLSearchParams({lang:code,...navigation}).toString())}" lang="${code}" ${lang===code?'aria-current="page"':''}>${name}</a>`).join(' · ')}</nav></header>
@@ -244,6 +250,10 @@ async function renderHome() {
     <p>${exampleLinks}</p>
     ${scoped ? `<p><strong>${scopeLabels[task]} · ${scopes[task].source}</strong> · <a href="#/home?${esc(new URLSearchParams({lang,...filters}).toString())}">${{zh:'查看该名称的全部动态',en:'All updates for this name',ja:'この名称の更新をすべて表示'}[lang]}</a></p><div id="home-asset-updates" aria-live="polite"></div>` : ''}
     <div id="home-evidence-results" aria-live="polite"></div>${scoped ? '' : '<div id="home-asset-updates" aria-live="polite"></div>'}</section>
+    <section class="card" data-bd-case><h2>${caseText[0]}</h2><p>${caseText[1]}</p>
+      <a href="#/public-events?event=${caseResult}">${caseText[2]}</a> ·
+      <a href="#/public-events?asset=NX-13&amp;region=%E4%B8%AD%E5%9B%BD&amp;source=SEC&amp;kind=reviewed&amp;exact_asset=true">${caseText[3]}</a> ·
+      <a href="#/discovery?event=${caseResult}">${caseText[4]}</a></section>
     <div class="task-groups">${copy.groups.map(([role,first,second],i)=>`<section class="card"><h2>${role}</h2>
       <a href="#/${homeRoutes[i][0]}">${first}</a><a href="#/${homeRoutes[i][1]}">${second}</a></section>`).join('')}</div>
     <a class="btn" href="#/pilot?lang=${lang}">${copy.sample}</a></section>`);
