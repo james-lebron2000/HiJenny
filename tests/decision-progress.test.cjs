@@ -56,3 +56,11 @@ test('surface independent concerns before signing and direct editors to the nomi
   assert.equal(action.target,'decision');
   assert.match(action.detail,/Reviewer · Missing denominator/);
 });
+
+test('partner draft rejects a wording from a different decision or recipient',()=>{
+  const draft=runInNewContext(readFileSync(join(__dirname,'../web/validation-decision.js'),'utf8')+'\npartnerDraftText');
+  const row=(id,decision,recipient)=>({event_id:id,entity_id:decision,after:{recipient,wording:id,scope:'NDA'}});
+  const rows=[row('one','v1','A'),row('two','v2','A'),row('three','v1','B')];
+  for (const ids of [[],['one','two'],['three'],['missing']]) assert.throws(()=>draft(rows,'v1','A',ids));
+  assert.match(draft(rows,'v1','A',['one']),/one\n用途与限制：NDA/);
+});

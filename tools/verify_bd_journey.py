@@ -362,6 +362,19 @@ def replay(url, browser):
     assert len(saved_statements) == 1
     assert saved_statements[0]["after"]["source_document"]["filename"] == fixture.name
     assert saved_statements[0]["after"]["permission_reference"] == "Synthetic written permission v2 p.2"
+    for key, value in {"recipient": "Second partner", "wording": "Second confidential wording",
+                       "scope": "Second scope", "locator": "Table 9", "permission_reference": "Private NDA", "actor": "BD lead"}.items():
+        statement.locator(f"[name={key}]").fill(value)
+    statement.locator("button[type=submit]").click()
+    expect(disclosure.locator("[data-statement-list]")).to_contain_text("Second confidential wording")
+    disclosure.locator("[data-draft-recipient]").select_option("Synthetic partner")
+    choices = disclosure.locator("[data-draft-selection]")
+    expect(choices.locator("input")).to_have_count(1)
+    choices.locator("input").check()
+    with clinical.expect_download() as partner_file:
+        choices.locator("button").click()
+    assert partner_file.value.path().read_text().splitlines() == [
+        "合作沟通审阅稿", "接收方：Synthetic partner", "", "Synthetic approved wording", "用途与限制：Partner diligence under NDA"]
     with clinical.expect_download() as download:
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")

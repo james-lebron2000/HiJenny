@@ -52,11 +52,34 @@ function partnerStatementRecord(event) {
     <br>登记 · ${esc(event.actor)} · ${esc(fmtDate(event.ts))}</p></article>`;
 }
 
+function partnerDraftPicker(entries) {
+  if (!entries.length) return '';
+  const recipients=[...new Set(entries.map(e=>e.after.recipient))];
+  return `<label>选择审阅稿接收方<select data-draft-recipient><option value="">请选择</option>
+    ${recipients.map(r=>`<option value="${esc(r)}">${esc(r)}</option>`).join('')}</select></label><div data-draft-selection></div>`;
+}
+
+function partnerDraftText(entries,decisionId,recipient,ids) {
+  const available=entries.filter(e=>e.entity_id===decisionId && e.after.recipient===recipient);
+  const selected=available.filter(e=>ids.includes(e.event_id));
+  if (!recipient || !selected.length || selected.length!==ids.length) throw Error('请勾选此接收方在本版签决下的措辞。');
+  return ['合作沟通审阅稿','接收方：'+recipient,'',...selected.flatMap(e=>
+    [e.after.wording,'用途与限制：'+e.after.scope,''])].join('\n');
+}
+
+function downloadDecisionText(content,name) {
+  const url=URL.createObjectURL(new Blob([content],{type:'text/plain;charset=utf-8'}));
+  const link=document.createElement('a');
+  link.href=url;link.download=name;link.click();
+  setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+
 function partnerStatementPanel(event,data) {
   const entries=(data.partner_statements || []).filter(x=>x.entity_id===event.event_id);
   const result=data.results.find(r=>r.event_id===event.entity_id);
   return `<details data-partner-statements><summary>对外授权 · 伙伴披露措辞</summary>
     <div data-statement-list>${entries.map(partnerStatementRecord).join('')}</div>
+    <div data-partner-draft="${esc(event.event_id)}">${partnerDraftPicker(entries)}</div>
     ${data.can_edit && result?`<form data-partner-statement="${esc(event.event_id)}"><p>核对本版结果 · ${esc(result.after.observations)}<br>
     原始依据 · ${esc(result.after.source_document?.filename || result.after.source)}</p>
     ${[['recipient','获准接收的合作方'],['wording','获准披露的准确措辞'],['scope','允许的用途、期限和限制'],['locator','支持该措辞的原文位置'],['permission_reference','披露许可文件、版本及位置']].map(([k,v])=>`<label>${v}<textarea name="${k}" required maxlength="3000"></textarea></label>`).join('')}
@@ -94,6 +117,26 @@ function validationDecisionHtml(data) {
 }
 
 function bindDecisionEditor(host,data,projectId,onChange) {
+  for (const box of host.querySelectorAll('[data-partner-draft]')) {
+    const decisionId=box.dataset.partnerDraft;
+    box.onchange=e=>{
+      if (!e.target.matches('[data-draft-recipient]')) return;
+      const recipient=e.target.value,selection=box.querySelector('[data-draft-selection]');
+      const entries=data.partner_statements.filter(s=>s.entity_id===decisionId && s.after.recipient===recipient);
+      selection.innerHTML=entries.map(s=>`<label><input type="checkbox" value="${esc(s.event_id)}"> ${esc(s.after.wording)}<br>${esc(s.after.scope)}</label>`).join('')+
+        (entries.length?'<button type="button" data-download-partner>下载所选措辞审阅稿</button><p role="status"></p>':'');
+    };
+    box.onclick=e=>{
+      if (!e.target.closest('[data-download-partner]')) return;
+      const recipient=box.querySelector('[data-draft-recipient]').value;
+      const ids=[...box.querySelectorAll('input:checked')].map(el=>el.value);
+      try {
+        const text=partnerDraftText(data.partner_statements,decisionId,recipient,ids);
+        downloadDecisionText(text,'HiJenny-合作沟通审阅稿.txt');
+        box.querySelector('[role=status]').textContent='审阅稿已生成。';
+      } catch(error) {box.querySelector('[role=status]').textContent=error.message;}
+    };
+  }
   for (const entry of host.querySelectorAll('[data-partner-statement]')) {
     let submission=crypto.randomUUID();
     entry.onsubmit=async event=>{
@@ -106,6 +149,7 @@ function bindDecisionEditor(host,data,projectId,onChange) {
         if (!data.partner_statements.some(x=>x.event_id===saved.event_id)) {
           data.partner_statements.unshift(saved);
           entry.parentElement.querySelector('[data-statement-list]').insertAdjacentHTML('afterbegin',partnerStatementRecord(saved));
+          entry.parentElement.querySelector('[data-partner-draft]').innerHTML=partnerDraftPicker(data.partner_statements.filter(x=>x.entity_id===saved.entity_id));
         }
         entry.reset();submission=crypto.randomUUID();
         entry.querySelector('[role=status]').textContent='已存入项目，供内部核对。';
@@ -118,12 +162,7 @@ function bindDecisionEditor(host,data,projectId,onChange) {
       try {
         const event=data.decisions.find(item=>item.event_id===button.dataset.decisionReport);
         const report=decisionReport(data,projectId,event);
-        const url=URL.createObjectURL(new Blob([report],{type:'text/plain;charset=utf-8'}));
-        const link=document.createElement('a');
-        link.href=url;
-        link.download='HiJenny-内部评审-v'+event.after.version+'-'+event.event_id+'.txt';
-        link.click();
-        setTimeout(()=>URL.revokeObjectURL(url),1000);
+        downloadDecisionText(report,'HiJenny-内部评审-v'+event.after.version+'-'+event.event_id+'.txt');
       } catch (error) {
         button.nextElementSibling.textContent=error.message;
       }
