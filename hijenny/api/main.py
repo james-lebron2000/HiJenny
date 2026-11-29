@@ -1566,6 +1566,23 @@ def create_app() -> FastAPI:
             return store.list_review_events(session, project_id, limit=None, entity_type="question_appraisal",
                                             entity_id=str(snapshot_id))
 
+    @project_api.get(comparison_route + "/queue")
+    def candidate_question_queue(project_id: str, snapshot_id: UUID):
+        get_candidate_set(project_id, snapshot_id)
+        with store.session_scope() as session:
+            runs = store.list_review_events(session, project_id, limit=None, entity_type="comparison_run",
+                                           entity_id=str(snapshot_id))
+            reviews = store.list_review_events(session, project_id, limit=None, entity_type="question_appraisal",
+                                              entity_id=str(snapshot_id))
+        assessed = {(r["after"]["run_id"], r["after"]["nct"]) for r in reviews}
+        pending = []
+        for run in runs:
+            for question in run["after"]["questions"]:
+                if (run["event_id"], question["nct"]) not in assessed:
+                    pending.append({"run_id": run["event_id"], "ts": run["ts"], "model": run["after"]["model"],
+                                    "question": question})
+        return {"pending": pending, "reviews": reviews, "reviewed_questions": len(assessed)}
+
     trial_check_route = "/api/projects/{project_id}/candidate-sets/{snapshot_id}/trial-checks/{nct}"
 
     def trial_receipts(session, project_id, snapshot_id, nct):

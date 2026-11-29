@@ -229,17 +229,46 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
   const runUrl='/api/projects/'+encodeURIComponent(project)+'/candidate-sets/'+encodeURIComponent(snapshot.id)+'/comparison-questions';
   const labels={investigate:'值得继续核查',answered:'现有材料已回答',irrelevant:'与当前决定无关'};
   const history=panel.querySelector('[data-appraisal-history]');
+  function appraisalForm(run,q) {
+    if (!run || !complete) return '';
+    return `<details><summary>评审这条建议</summary><form data-appraise="${esc(q.nct)}" data-run="${esc(run)}">
+            <label>对当前决定的价值<select required name="verdict"><option value="">请选择</option>${Object.entries(labels).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+            <label>判断理由及材料位置<textarea required maxlength="3000" name="basis"></textarea></label>
+            <label>评审人<input required maxlength="120" name="actor"></label><button type="submit">保存评审意见</button><p role="status"></p></form></details>`;
+  }
+  function bindAppraisals(host) {
+    for (const form of host.querySelectorAll('[data-appraise]')) {
+      const submission=crypto.randomUUID();
+      form.onsubmit=async event=>{
+        event.preventDefault();
+        const save=form.querySelector('button');
+        save.disabled=true;
+        try {
+          await api(runUrl+'/'+encodeURIComponent(form.dataset.run)+'/reviews',jsonOptions('POST',{
+            ...Object.fromEntries(new FormData(form)),nct:form.dataset.appraise,submission_id:submission}));
+          form.replaceChildren(document.createTextNode('评审意见已存入本版候选集。'));
+          if (history.open) await showHistory();
+        } catch(error) {form.querySelector('[role=status]').textContent=error.message;save.disabled=false;}
+      };
+    }
+  }
+  let historyVersion=0;
   async function showHistory() {
-    const view=history.querySelector('div');
+    const view=history.querySelector('div'),version=++historyVersion;
     try {
-      const entries=await api(runUrl+'/reviews');
-      view.innerHTML=entries.map(e=>{
+      const queue=await api(runUrl+'/queue');
+      if (version!==historyVersion || !view.isConnected) return;
+      const pending=queue.pending.map(({question:q,run_id,model,ts})=>`<article><strong>${esc(q.nct)} · 待评审</strong>
+        <p>${esc(q.question)}</p><p>模型所引公开摘录 · ${esc(q.quote)}</p>${q.endpoint_quote?`<p>终点原文 · ${esc(q.endpoint_quote)}</p>`:''}
+        <small>${esc(model)} · ${esc(fmtDate(ts))}</small>${appraisalForm(run_id,q)}</article>`).join('');
+      view.innerHTML=`<p>待评审 ${queue.pending.length} 条 · 已评审 ${queue.reviewed_questions} 条</p>`+pending+queue.reviews.map(e=>{
         const r=e.after,q=r.question;
         return `<article><strong>${esc(q.nct)} · ${labels[r.verdict]}</strong><p>${esc(q.question)}</p>
           <p>模型 · ${esc(r.model)} · ${esc(q.quote)}</p>${q.endpoint_quote?`<p>终点原文 · ${esc(q.endpoint_quote)}</p>`:''}
           <p>评审依据 · ${esc(r.basis)}</p><small>${esc(e.actor)} · ${esc(fmtDate(e.ts))}</small></article>`;
-      }).join('') || '尚无已保存的评审意见。';
-    } catch(error) {view.textContent=error.message;}
+      }).join('');
+      bindAppraisals(view);
+    } catch(error) {if (version===historyVersion) view.textContent=error.message;}
   }
   history.ontoggle=()=>{if (history.open) showHistory();};
   const setBusy=value=>{button.disabled=value;if (complete) complete.disabled=value;};
@@ -306,24 +335,9 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
           output.innerHTML=answer.questions.map(q=>`<section><strong>${esc(q.nct)} · 模型建议核查</strong>
             <p>${esc(q.question)}</p><p>模型所引公开摘录 · ${esc(q.quote)}</p>${q.endpoint_quote?`<p>同项试验的终点原文 · ${esc(q.endpoint_quote)}</p>`:''}
             <button type="button" data-question-id="${esc(q.nct)}">引用到本候选的待核问题</button><p role="status"></p>
-            ${answer.run_id?`<details><summary>评审这条建议</summary><form data-appraise="${esc(q.nct)}">
-            <label>对当前决定的价值<select required name="verdict"><option value="">请选择</option>${Object.entries(labels).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
-            <label>判断理由及材料位置<textarea required maxlength="3000" name="basis"></textarea></label>
-            <label>评审人<input required maxlength="120" name="actor"></label><button type="submit">保存评审意见</button><p role="status"></p></form></details>`:''}</section>`).join('');
-          for (const form of output.querySelectorAll('[data-appraise]')) {
-            const submission=crypto.randomUUID();
-            form.onsubmit=async event=>{
-              event.preventDefault();
-              const save=form.querySelector('button');
-              save.disabled=true;
-              try {
-                await api(runUrl+'/'+encodeURIComponent(answer.run_id)+'/reviews',jsonOptions('POST',{
-                  ...Object.fromEntries(new FormData(form)),nct:form.dataset.appraise,submission_id:submission}));
-                form.replaceChildren(document.createTextNode('评审意见已存入本版候选集。'));
-                if (history.open) await showHistory();
-              } catch(error) {form.querySelector('[role=status]').textContent=error.message;save.disabled=false;}
-            };
-          }
+            ${appraisalForm(answer.run_id,q)}</section>`).join('');
+          bindAppraisals(output);
+          if (history.open) await showHistory();
           for (const cite of output.querySelectorAll('[data-question-id]')) cite.onclick=()=>{
             const q=answer.questions.find(item=>item.nct===cite.dataset.questionId);
             const idx=indices.find(index=>snapshot.items[index].id===q.nct);

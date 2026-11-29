@@ -380,3 +380,11 @@ def test_project_model_question_review_links_to_saved_generation(tmp_path, monke
     assert client.post(review_url, json=fields, headers=reader).status_code == 403
     assert client.get(url + "/reviews", headers=reader).json() == [event]
     assert client.get(url + "/reviews", headers={**reader, "X-Org-Id": "OTHER"}).status_code == 404
+
+    other = client.post(review_url, json=dict(fields, submission_id=str(uuid4()), actor="Second reviewer"), headers=editor)
+    assert other.is_success
+    queue = client.get(url + "/queue", headers=reader).json()
+    assert len(queue["reviews"]) == 2 and queue["reviewed_questions"] == 1
+    assert [p["question"] for p in queue["pending"]] == [run["questions"][1]]
+    assert queue["pending"][0]["run_id"] == run["run_id"]
+    assert client.get(url + "/queue", headers={**reader, "X-Org-Id": "OTHER"}).status_code == 404

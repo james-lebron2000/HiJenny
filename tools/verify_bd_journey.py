@@ -170,7 +170,13 @@ def replay(url, browser):
             "question": "Which source would resolve this?", "quote": "Synthetic citation"}}})
         route.fulfill(json=judgements[-1])
     clinical.route("**/comparison-questions/synthetic-run/reviews", save_review)
-    clinical.route("**/comparison-questions/reviews", lambda route: route.fulfill(json=judgements))
+    def load_queue(route):
+        reviewed = {entry["after"]["nct"] for entry in judgements}
+        pending = [{"run_id": "synthetic-run", "model": "Synthetic gateway", "ts": "2026-11-30T01:00:00Z",
+                    "question": {"nct": nct, "question": "Which source would resolve this?", "quote": "Synthetic citation"}}
+                   for nct in ("NCT00000001", "NCT00000003") if nct not in reviewed]
+        route.fulfill(json={"pending": pending, "reviews": judgements, "reviewed_questions": len(reviewed)})
+    clinical.route("**/comparison-questions/queue", load_queue)
     compare.get_by_text("评审这条建议", exact=True).first.click()
     appraisal = compare.locator("[data-appraise]").first
     appraisal.locator("[name=verdict]").select_option("answered")
@@ -181,6 +187,22 @@ def replay(url, browser):
     compare.locator("[data-appraisal-history] summary").click()
     expect(compare.locator("[data-appraisal-history]")).to_contain_text("现有材料已回答")
     expect(compare.locator("[data-appraisal-history]")).to_contain_text("Synthetic report, table 1")
+    handoff = bd.context.new_page()
+    handoff.route("**/comparison-questions/queue", load_queue)
+    handoff.route("**/comparison-questions/synthetic-run/reviews", save_review)
+    handoff.goto(clinical.url)
+    handoff.locator("[data-shared-compare] > summary").click()
+    history = handoff.locator("[data-appraisal-history]")
+    history.locator(":scope > summary").click()
+    expect(history).to_contain_text("待评审 1 条 · 已评审 1 条")
+    history.get_by_text("评审这条建议", exact=True).click()
+    pending = history.locator("[data-appraise=NCT00000003]")
+    pending.locator("[name=verdict]").select_option("investigate")
+    pending.locator("[name=basis]").fill("Synthetic new evidence request p.2")
+    pending.locator("[name=actor]").fill("Second reviewer")
+    pending.locator("button[type=submit]").click()
+    expect(history).to_contain_text("待评审 0 条 · 已评审 2 条")
+    handoff.close()
     compare.locator('[data-question-id="NCT00000001"]').click()
     assert "Synthetic gateway 建议核查" in nomination.locator("[name=decision_evidence]").input_value()
     compare.locator('[data-compare-adopt="1"]').click()
