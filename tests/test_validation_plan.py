@@ -69,6 +69,8 @@ def test_freeze_retry_revision_scope_and_history(tmp_path, monkeypatch):
     opinion = dict(actor="other", assessment="disagree", reference="Authorized source p.4", reasoning="Denominator changed")
     assert client.post(review_url, json=opinion, headers=headers).status_code == 403
     reviewer = {**headers, "X-User-Id": "second"}
+    for wrong_id in [foreign_doc["document_id"], doc["document_id"], "missing"]:
+        assert client.post(review_url, json=dict(opinion, revision_id=wrong_id), headers=reviewer).status_code == 422
     with ThreadPoolExecutor(max_workers=2) as pool:
         opinions = list(pool.map(lambda _: client.post(review_url, json=opinion, headers=reviewer), range(2)))
     assert all(r.status_code == 200 for r in opinions)

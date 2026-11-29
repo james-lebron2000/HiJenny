@@ -25,7 +25,7 @@ function validationDocumentCitation(doc) {
 
 function resultReviewLine(review) {
   return `<p data-review-id="${esc(review.event_id)}"><strong>${reviewAssessments[review.after.assessment]}</strong> · ${esc(review.actor)} · ${esc(fmtDate(review.ts))}<br>
-    核对凭据 · ${esc(review.after.reference)}<br>复核理由 · ${esc(review.after.reasoning)}</p>`;
+    ${review.after.reviewed_document?`已核对后续文件 · ${esc(validationDocumentCitation(review.after.reviewed_document))}<br>`:''}核对凭据 · ${esc(review.after.reference)}<br>复核理由 · ${esc(review.after.reasoning)}</p>`;
 }
 
 function sourceRevisions(result, documents=[]) {
@@ -53,8 +53,10 @@ function sourceVersionLinks(result, documents=[]) {
 function validationResultHtml(event,data) {
   const reviews=data.reviews.filter(review=>review.entity_id===event.event_id);
   const editor=data.can_edit && (!data.gateway_user || data.gateway_user.toLowerCase()!==event.actor.toLowerCase());
+  const revisions=sourceRevisions(event,data.documents);
   const form=editor ? `<details><summary>登记独立复核意见</summary><form data-review-result="${esc(event.event_id)}">
     <label>复核结论<select name="assessment" required><option value="">请选择</option>${Object.entries(reviewAssessments).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label>
+    ${revisions.length?`<label>本次已核对的后续文件<select name="revision_id"><option value="">未引用后续文件</option>${revisions.map(doc=>`<option value="${esc(doc.document_id)}">${esc(doc.filename)} · v${esc(doc.version)}</option>`).join('')}</select></label>`:''}
     <label>核对的原始凭据及版本<textarea required name="reference" maxlength="3000"></textarea></label>
     <label>对照冻结标准的判断与理由<textarea required name="reasoning" maxlength="3000"></textarea></label>
     <label>复核人<input required name="actor" maxlength="120" value="${esc(data.gateway_user || '')}" ${data.gateway_user?'readonly':''}></label>
@@ -127,8 +129,8 @@ function decisionTasks(data) {
     const decision=data.decisions.find(d=>d.entity_id===id);
     const detail=`方案 v${result.after.plan_version} · 资料截止 ${result.after.data_cutoff} · ${result.actor}`;
     const revisions=sourceRevisions(result,data.documents);
-    if (revisions.length) {
-      const newest=revisions[revisions.length-1];
+    const newest=revisions.at(-1);
+    if (newest && !reviews.some(r=>r.after?.reviewed_document?.document_id===newest.document_id)) {
       tasks.push({label:'查看引用资料的后续版本',target:'result',id,
         detail:`${detail} · ${result.after.source_document.filename} → ${newest.filename}（v${newest.version}）`});
     }

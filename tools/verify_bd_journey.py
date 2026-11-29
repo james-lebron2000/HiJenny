@@ -194,6 +194,18 @@ def replay(url, browser):
         expect(link).to_be_visible()
         assert clinical.request.get(url + link.get_attribute("href")).body() == expected.read_bytes()
     assert revision.name not in report
+    bd.reload()
+    bd.get_by_text("查看引用资料的后续版本").click()
+    bd.get_by_text("登记独立复核意见").click()
+    review.locator("[name=revision_id]").select_option(index=1)
+    review.locator("[name=assessment]").select_option("agree")
+    review.locator("[name=reference]").fill("Synthetic revision p.3")
+    review.locator("[name=reasoning]").fill("Reviewed updated denominator")
+    review.locator("[name=actor]").fill("Independent reviewer")
+    review.locator("button[type=submit]").click()
+    expect(bd.locator("[data-review-list]")).to_contain_text(revision.name)
+    expect(bd.get_by_text("查看引用资料的后续版本")).to_have_count(0)
+    expect(bd.get_by_text("已登记决定后有新增复核意见")).to_be_visible()
 
 
 def fill_textareas(form):

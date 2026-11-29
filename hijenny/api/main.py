@@ -541,6 +541,7 @@ class ValidationResult(BaseModel):
 
 
 class ValidationReview(BaseModel):
+    revision_id: str = Field(default="", max_length=120)
     actor: str = Field(min_length=1, max_length=120)
     assessment: Literal["agree", "disagree", "insufficient"]
     reference: PlanText
@@ -1300,7 +1301,7 @@ def create_app() -> FastAPI:
         actor = review_actor(request, payload.actor.strip())
         if not actor:
             raise HTTPException(422, "请填写复核人。")
-        fields = payload.model_dump(exclude={"actor"})
+        fields = payload.model_dump(exclude={"actor", "revision_id"})
         with store.session_scope() as session:
             session.execute(text("BEGIN IMMEDIATE"))
             _project_or_404(session, project_id)
@@ -1311,8 +1312,23 @@ def create_app() -> FastAPI:
             if actor.casefold() == result["actor"].strip().casefold():
                 raise HTTPException(403, "请由结果登记人以外的人员复核。")
             for review in store.list_review_events(session, project_id, limit=None, entity_type="validation_review"):
-                if review["entity_id"] == result_id and review["actor"] == actor and review["after"] == fields:
+                saved = dict(review["after"])
+                citation = saved.pop("reviewed_document", {})
+                if (review["entity_id"] == result_id and review["actor"] == actor and saved == fields
+                        and citation.get("document_id", "") == payload.revision_id):
                     return review
+            if payload.revision_id:
+                original = result["after"].get("source_document", {}).get("document_id")
+                documents = {d["document_id"]: d for d in store.list_documents(session, project_id)}
+                selected = documents.get(payload.revision_id)
+                parent = selected and selected["supersedes"]
+                seen = {payload.revision_id}
+                while parent and parent != original and parent not in seen:
+                    seen.add(parent)
+                    parent = documents.get(parent, {}).get("supersedes")
+                if not original or original == payload.revision_id or parent != original:
+                    raise HTTPException(422, "请选择该结果引用文件的后续版本。")
+                fields["reviewed_document"] = {k: selected[k] for k in ("document_id", "filename", "version", "sha256")}
             return store.log_review_event(session, project_id, "validation_review", result_id, actor,
                                           "review_result", after=fields)
 
