@@ -321,6 +321,8 @@ def replay(url, browser):
     clinical.reload()
     clinical.locator("#decision-next [data-next=decision]").click()
     decision = clinical.locator("[data-decision-editor]")
+    expect(decision).to_contain_text("Synthetic reversal_condition")
+    decision.locator("[name=priority_outcome]").select_option("uncertain")
     decision.locator("[name=action]").select_option("verify")
     for field in decision.locator("input,textarea").all():
         field.fill("Synthetic " + field.get_attribute("name"))
@@ -343,7 +345,7 @@ def replay(url, browser):
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")
     assert "Schedule 3" not in report and "territorial consent required" not in report
-    for section in ("会改变优先级的证据：Synthetic reversal_condition", "暂缓候选的试验编号：NCT00000003", "Schedule 2", frozen_rationale, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
+    for section in ("验证后的候选排序：证据仍不足以排序", "排序判断依据：Synthetic priority_basis", "会改变优先级的证据：Synthetic reversal_condition", "暂缓候选的试验编号：NCT00000003", "Schedule 2", frozen_rationale, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
                     "提名时的反对理由：Synthetic counterargument", "公开披露依据：2026-11-01", "冻结方案 v1", "结果引用文件："+fixture.name, "Synthetic missing denominator", "Synthetic signed_reference",
                     "验证对应里程碑：早期人体 · 剂量与人群选择", "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
         assert section in report, section

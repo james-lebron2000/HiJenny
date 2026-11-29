@@ -202,6 +202,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
     const tasks=decisionTasks(state,opportunity);
     summary.innerHTML='<h2>项目决策进度</h2>'+
       (latest?`<p>最近登记的决定 · v${latest.version} · ${decisionActions[latest.action]}<br>下一里程碑 · ${esc(latest.updated.next_milestone)}</p><button type="button" data-next="decision">查看决定记录</button>`:'')+
+      (latest?.priority?`<p>候选排序 · ${esc(priorityOutcomes[latest.priority.outcome])} · ${esc(latest.priority.basis)}</p>`:'')+
       nominationFollowupLinks(state,projectId)+sellerReplyChanges(state,projectId)+
       tasks.map(t=>`<p><button type="button" data-next="${t.target}" data-record="${esc(t.id || '')}">${t.label}</button> · ${esc(t.detail)}</p>`).join('');
   }
@@ -263,6 +264,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       const data=await api(url);
       if (!host.isConnected) return;
       loaded=true;
+      data.alternative=opportunity?.nomination?.alternative_trial ? opportunity.nomination : null;
       state=data;
       const latest=data.versions[0]?.after || {};
       const history=data.versions.map(v=>`<details data-plan-version="${esc(v.event_id)}"><summary>版本 ${v.after.version} · ${esc(v.actor)} · ${esc(fmtDate(v.ts))}</summary>

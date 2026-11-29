@@ -1,6 +1,7 @@
 'use strict';
 
 const decisionPositions={product_profile:'目标产品特征',asset_risk:'资产风险',deal_assumptions:'交易假设',next_milestone:'下一开发里程碑'};
+const priorityOutcomes={keep:'维持当前资产优先',switch:'优先评估备选资产',hold_both:'两项均暂缓',uncertain:'证据仍不足以排序'};
 const decisionActions={negotiate:'继续谈判',adjust:'调整条件',develop:'进入开发',verify:'补充验证',terminate:'终止'};
 
 const decisionContextLabels={project_name:'项目名称',asset:'药物资产',indication:'项目适应症',phase:'项目阶段',
@@ -27,6 +28,7 @@ function decisionReport(data, projectId, decision) {
     '签署负责人：'+d.signer,'签署凭据位置：'+d.signed_reference,'决定理由：'+d.reason,
     ...(d.asset_context ? ['', '签决登记时的项目与提名背景', ...Object.entries({...decisionContextLabels,...nominationPreferenceLabels})
       .filter(([key])=>d.asset_context[key]).map(([key,label])=>label+'：'+d.asset_context[key])] : []),
+    ...(d.priority?['验证后的候选排序：'+priorityOutcomes[d.priority.outcome],'排序判断依据：'+d.priority.basis]:[]),
     '', '冻结方案 v'+plan.after.version,record(plan),
     ...(plan.after.milestone ? ['验证对应里程碑：'+milestoneGuides[plan.after.milestone][0]] : []),
     ...fields(validationFields,plan.after),
@@ -50,6 +52,7 @@ function validationDecisionHtml(data) {
     const d=e.after;
     return `<details><summary>决定 v${d.version} · ${decisionActions[d.action]} · ${esc(d.signer)}</summary>
       <p>签署凭据 · ${esc(d.signed_reference)}<br>登记 · ${esc(e.actor)} · ${esc(fmtDate(e.ts))}<br>决定理由 · ${esc(d.reason)}</p>
+      ${d.priority?`<p>验证后的候选排序 · ${esc(priorityOutcomes[d.priority.outcome])}<br>排序判断依据 · ${esc(d.priority.basis)}</p>`:''}
       <p>结果编号 · ${esc(e.entity_id)}</p>
       ${data.reviews.filter(r=>d.review_ids.includes(r.event_id)).map(resultReviewLine).join('')}
       <dl>${Object.entries(decisionPositions).map(([key,label])=>`<dt>${label}</dt><dd>决定前 · ${esc(d.previous[key])}<br>决定后 · ${esc(d.updated[key])}</dd>`).join('')}</dl><button type="button" class="btn" data-decision-report="${esc(e.event_id)}">下载本版内部评审记录</button><p role="status"></p></details>`;
@@ -58,6 +61,10 @@ function validationDecisionHtml(data) {
     <p>按负责人已签署的原件登记决定。请核对所选回执的全部复核意见。</p>
     <label>结果回执<select required name="result_id"><option value="">请选择</option>${reviewed.map(e=>`<option value="${esc(e.event_id)}">方案 v${e.after.plan_version} · ${esc(e.after.data_cutoff)} · ${esc(e.actor)} · ${esc(e.event_id)}</option>`).join('')}</select></label>
     <div data-decision-reviews></div>
+    ${data.alternative?`<fieldset><legend>核对提名时的排序条件</legend><p>备选资产 · ${esc(data.alternative.alternative_asset)}（${esc(data.alternative.alternative_trial)}）<br>改变优先级的条件 · ${esc(data.alternative.reversal_condition)}</p>
+      <label>已签文件中的候选排序<select name="priority_outcome"><option value="">原件未记录排序</option>
+      ${Object.entries(priorityOutcomes).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
+      <label>与预设条件对应的结果、凭据及理由<textarea name="priority_basis" maxlength="3000"></textarea></label></fieldset>`:''}
     <label>负责人决定<select required name="action"><option value="">请选择</option>${Object.entries(decisionActions).map(([k,v])=>`<option value="${k}">${v}</option>`).join('')}</select></label>
     ${[['reason','决定理由及对复核意见的处理'],['signer','签署负责人'],['signed_reference','已签文件位置及版本'],['actor','登记人']].map(([k,v])=>`<label>${v}<input required name="${k}" maxlength="${k==='actor'?120:3000}" value="${esc(k==='actor'?data.gateway_user || '':'')}" ${k==='actor' && data.gateway_user?'readonly':''}></label>`).join('')}
     ${Object.entries(decisionPositions).map(([k,v])=>`<label>${v} · 决定前<textarea required maxlength="3000" name="before_${k}" ${latest?'readonly':''}>${esc(latest?.updated[k] || '')}</textarea></label>
@@ -94,12 +101,16 @@ function bindDecisionEditor(host,data,projectId,onChange) {
   form.onsubmit=async event=>{
     event.preventDefault();
     const {result_id,reason,signer,signed_reference,actor,action}=Object.fromEntries(new FormData(form));
+    const outcome=form.elements.priority_outcome?.value,basis=form.elements.priority_basis?.value.trim();
+    if (Boolean(outcome)!==Boolean(basis)) {
+      form.querySelector('[role=status]').textContent='请同时填写已签排序结论及其判断依据。';return;
+    }
     const position=prefix=>Object.fromEntries(Object.keys(decisionPositions).map(k=>[k,form.elements[prefix+k].value]));
     const button=form.querySelector('button');button.disabled=true;
     try {
       const receipt=await api('/api/projects/'+encodeURIComponent(projectId)+'/validation-results/'+encodeURIComponent(result_id)+'/decisions',
         jsonOptions('POST',{reason,signer,signed_reference,actor,action,expected_version:data.decisions[0]?.after.version || 0,
-          review_ids:selectedReviews().map(r=>r.event_id),previous:position('before_'),updated:position('after_')}));
+          ...(outcome?{priority:{outcome,basis}}:{}),review_ids:selectedReviews().map(r=>r.event_id),previous:position('before_'),updated:position('after_')}));
       data.decisions.unshift(receipt);
       const box=form.closest('details');box.outerHTML=validationDecisionHtml(data);
       host.querySelector('[data-decision-editor]').closest('details').open=true;

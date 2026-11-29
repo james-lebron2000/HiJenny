@@ -556,7 +556,13 @@ class DecisionPosition(BaseModel):
     next_milestone: PlanText
 
 
+class PriorityAssessment(BaseModel):
+    outcome: Literal["keep", "switch", "hold_both", "uncertain"]
+    basis: PlanText
+
+
 class ValidationDecision(BaseModel):
+    priority: PriorityAssessment | None = None
     actor: str = Field(min_length=1, max_length=120)
     signer: PlanText
     signed_reference: PlanText
@@ -1351,7 +1357,7 @@ def create_app() -> FastAPI:
         actor = review_actor(request, payload.actor.strip())
         if not actor:
             raise HTTPException(422, "请填写登记人。")
-        fields = payload.model_dump(exclude={"actor", "expected_version"})
+        fields = payload.model_dump(exclude={"actor", "expected_version"}, exclude_none=True)
         fields["review_ids"] = sorted(set(payload.review_ids))
         fields["version"] = payload.expected_version + 1
         with store.session_scope() as session:
@@ -1375,6 +1381,8 @@ def create_app() -> FastAPI:
                 raise HTTPException(409, "请刷新并核对该回执的全部独立复核意见。")
             opportunity = project["meta"].get("opportunity") or {}
             nomination = opportunity.get("nomination") or {}
+            if payload.priority and not nomination.get("alternative_trial"):
+                raise HTTPException(422, "本项目未登记备选资产，无法关联候选排序结论。")
             fields["asset_context"] = {
                 "project_name": project["name"], "asset": project.get("asset_name") or opportunity.get("asset"),
                 "indication": project.get("indication"), "phase": project.get("phase"),
