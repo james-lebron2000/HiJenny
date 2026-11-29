@@ -103,6 +103,14 @@ def replay(url, browser):
     nomination.locator("button[type=submit]").click()
     expect(clinical.get_by_text("机会来源与入选理由")).to_be_visible()
     project_url = clinical.url
+    from urllib.parse import parse_qs, urlsplit
+    asset_project = parse_qs(urlsplit(project_url).fragment.split("?", 1)[1])["project"][0]
+    fixture = Path(__file__).resolve().parents[1] / "data/sample_package/Clinical_Study_Report_v1.0.pdf"
+    upload = clinical.request.post(f"{url}/api/projects/{asset_project}/documents?parse=false",
+                                   multipart={"files": {"name": fixture.name, "mimeType": "application/pdf",
+                                                        "buffer": fixture.read_bytes()}})
+    assert upload.ok, upload.text()
+    clinical.reload()
 
     clinical.locator("#validation-plan summary").first.click()
     plan = clinical.locator("[data-plan-editor]")
@@ -138,6 +146,7 @@ def replay(url, browser):
     clinical.get_by_text("版本 1 · Clinical lead", exact=False).click()
     clinical.get_by_text("登记本版观察结果").click()
     result = clinical.locator("[data-result-plan]")
+    result.locator("[name=document_id]").select_option(index=1)
     fill_textareas(result)
     result.locator("[name=actor]").fill("Clinical lead")
     result.locator("[name=data_cutoff]").fill("2026-11-28")
@@ -168,7 +177,7 @@ def replay(url, browser):
     with clinical.expect_download() as download:
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")
-    for section in ("冻结方案 v1", "Synthetic missing denominator", "Synthetic signed_reference",
+    for section in ("冻结方案 v1", "结果引用文件："+fixture.name, "Synthetic missing denominator", "Synthetic signed_reference",
                     "验证对应里程碑：早期人体 · 剂量与人群选择", "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
         assert section in report, section
 

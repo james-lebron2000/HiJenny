@@ -44,11 +44,21 @@ def test_freeze_retry_revision_scope_and_history(tmp_path, monkeypatch):
                  observations="Synthetic result with missing scans", deviations="One missing scan",
                  source="Synthetic report p.3", permission_basis="Synthetic authorized fixture", outcome="inconclusive")
     receipt_url = f"{url}/{original_id}/results"
+    with store.session_scope() as session:
+        foreign = store.create_project(session, "Other")["project_id"]
+        foreign_doc, _ = store.create_document(session, foreign, "foreign.pdf", "b"*64)
+        doc, _ = store.create_document(session, project["project_id"], "readout.pdf", "a"*64)
+    assert client.post(receipt_url, json=dict(entry, document_id=foreign_doc["document_id"]), headers=headers).status_code == 422
+    entry["document_id"] = doc["document_id"]
     with ThreadPoolExecutor(max_workers=2) as pool:
         receipts = list(pool.map(lambda _: client.post(receipt_url, json=entry, headers=headers), range(2)))
     assert all(r.status_code == 200 for r in receipts)
     assert len({r.json()["event_id"] for r in receipts}) == 1
     event = client.get(url, headers=reader).json()["results"][0]
+    assert event["after"]["source_document"] == {k: doc[k] for k in ("document_id", "filename", "version", "sha256")}
+    with store.session_scope() as session:
+        store.update_document(session, doc["document_id"], version="corrected")
+    assert client.post(receipt_url, json=entry, headers=headers).json()["event_id"] == event["event_id"]
     assert event["actor"] == "editor1" and event["entity_id"] == original_id
     assert event["after"]["planned_action"] == fields["inconclusive"] and event["after"]["plan_version"] == 1
     assert client.post(receipt_url, json=dict(entry, outcome="favorable"), headers=headers).status_code == 409

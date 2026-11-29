@@ -19,6 +19,10 @@ function sellerReplyCitation(reply) {
     r.document_id,r.filename,r.locator,r.note].join(' · ');
 }
 
+function validationDocumentCitation(doc) {
+  return `${doc.filename} · v${doc.version} · ${doc.document_id} · SHA-256 ${doc.sha256}`;
+}
+
 function resultReviewLine(review) {
   return `<p data-review-id="${esc(review.event_id)}"><strong>${reviewAssessments[review.after.assessment]}</strong> · ${esc(review.actor)} · ${esc(fmtDate(review.ts))}<br>
     核对凭据 · ${esc(review.after.reference)}<br>复核理由 · ${esc(review.after.reasoning)}</p>`;
@@ -37,6 +41,7 @@ function validationResultHtml(event,data) {
   return `<article data-result-record="${esc(event.event_id)}"><h4>结果回执 · ${validationOutcomes[r.outcome]} · <span data-review-state>${reviews.length?'已有复核意见':'待独立复核'}</span></h4>
     <p>登记人 ${esc(event.actor)} · ${esc(fmtDate(event.ts))} · 资料截止 ${esc(r.data_cutoff)}</p>
     <dl>${resultFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(r[key])}</dd>`).join('')}
+    ${r.source_document?`<dt>结果引用文件</dt><dd>${esc(validationDocumentCitation(r.source_document))}</dd>`:''}
     <dt>冻结方案预定的行动</dt><dd>${esc(r.planned_action)}</dd></dl><div data-review-list>${reviews.map(resultReviewLine).join('')}</div>${form}</article>`;
 }
 
@@ -45,6 +50,8 @@ function resultEntry(plan,data) {
   return `<section><h4>本版验证结果</h4><div data-result-list>${rows.map(r=>validationResultHtml(r,data)).join('')}</div>`+
     (data.can_edit ? `<details><summary>登记本版观察结果</summary><form data-result-plan="${esc(plan.event_id)}">
     <label>资料截止日<input required type="date" name="data_cutoff"></label>
+    ${data.documents?.length ? `<label>关联项目文件版本（可选）<select name="document_id"><option value="">仅使用下方原始资料位置</option>
+      ${data.documents.map(doc=>`<option value="${esc(doc.document_id)}">${esc(doc.filename)} · v${esc(doc.version)} · ${esc(doc.document_id)}${doc.is_latest?'':' · 历史版本'}</option>`).join('')}</select></label>` : ''}
     ${resultFields.map(([key,label])=>`<label>${label}<textarea name="${key}" maxlength="3000" required></textarea></label>`).join('')}
     <label>登记人的初判<select name="outcome" required><option value="">请选择</option>${Object.entries(validationOutcomes).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label>
     <p data-planned-action></p><label>登记人<input required maxlength="120" name="actor" value="${esc(data.gateway_user || '')}" ${data.gateway_user?'readonly':''}></label>

@@ -23,6 +23,7 @@ function decisionReport(data, projectId, decision) {
     ...fields(validationFields,plan.after),
     ...(plan.after.seller_reply ? ['引用卖方答复：'+sellerReplyCitation(plan.after.seller_reply)] : []),
     '', '验证结果',record(result),'资料截止：'+r.data_cutoff,...fields(resultFields,r),
+    ...(r.source_document ? ['结果引用文件：'+validationDocumentCitation(r.source_document)] : []),
     '结果初判：'+validationOutcomes[r.outcome],'预定行动：'+r.planned_action,
     '', '签决时引用的复核意见',
     ...reviews.flatMap(review=>[record(review),reviewAssessments[review.after.assessment],

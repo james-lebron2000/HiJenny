@@ -529,6 +529,7 @@ class ValidationPlan(BaseModel):
 
 
 class ValidationResult(BaseModel):
+    document_id: str = Field(default="", max_length=120)
     submission_id: UUID
     actor: str = Field(min_length=1, max_length=120)
     data_cutoff: date
@@ -1230,7 +1231,9 @@ def create_app() -> FastAPI:
             reviews = store.list_review_events(session, project_id, limit=None, entity_type="validation_review")
             decisions = store.list_review_events(session, project_id, limit=None, entity_type="validation_decision")
             replies = store.list_review_events(session, project_id, limit=None, entity_type="bd_followup", action="reply")
-        return {"seller_replies": replies, "decisions": sorted(decisions, key=lambda e: e["after"]["version"], reverse=True), "reviews": reviews, "results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
+            documents = [{k: doc[k] for k in ("document_id", "filename", "version", "is_latest")}
+                         for doc in store.list_documents(session, project_id)]
+        return {"documents": documents, "seller_replies": replies, "decisions": sorted(decisions, key=lambda e: e["after"]["version"], reverse=True), "reviews": reviews, "results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
                 "can_edit": not config.REQUIRE_PROJECT_ROLE or request.headers.get("X-Project-Role") == "editor",
                 "gateway_user": gateway_user(request) if config.REQUIRE_REVIEW_ACTOR else None}
 
@@ -1266,7 +1269,7 @@ def create_app() -> FastAPI:
         actor = review_actor(request, payload.actor.strip())
         if not actor:
             raise HTTPException(422, "请填写结果登记人。")
-        fields = payload.model_dump(mode="json", exclude={"actor"})
+        fields = payload.model_dump(mode="json", exclude={"actor", "document_id"})
         with store.session_scope() as session:
             session.execute(text("BEGIN IMMEDIATE"))
             _project_or_404(session, project_id)
@@ -1277,9 +1280,17 @@ def create_app() -> FastAPI:
             fields.update(plan_version=plan["after"]["version"], planned_action=plan["after"][payload.outcome])
             for event in store.list_review_events(session, project_id, limit=None, entity_type="validation_result"):
                 if event["after"]["submission_id"] == fields["submission_id"]:
-                    if event["entity_id"] == plan_id and event["actor"] == actor and event["after"] == fields:
+                    saved = dict(event["after"])
+                    citation = saved.pop("source_document", {})
+                    if (event["entity_id"] == plan_id and event["actor"] == actor and saved == fields
+                            and citation.get("document_id", "") == payload.document_id):
                         return event
                     raise HTTPException(409, "此回执编号已有其他内容，请核对已登记结果。")
+            if payload.document_id:
+                doc = store.get_document(session, payload.document_id)
+                if not doc or doc["project_id"] != project_id:
+                    raise HTTPException(422, "请选择本项目资料库中的文件版本。")
+                fields["source_document"] = {key: doc[key] for key in ("document_id", "filename", "version", "sha256")}
             return store.log_review_event(session, project_id, "validation_result", plan_id, actor,
                                           "record_result", after=fields)
 
