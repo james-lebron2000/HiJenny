@@ -42,6 +42,27 @@ const analysisFields={groupIds:'纳入分析的组',paramType:'效应量类型',
     ciNumSides:'区间侧数',ciLowerLimit:'区间下限',ciUpperLimit:'区间上限',pValue:'P 值',
     statisticalMethod:'检验方法',statisticalComment:'方法说明',nonInferiorityType:'比较类型',
     groupDescription:'组别说明',estimateComment:'估计值说明',pValueComment:'P 值说明',nonInferiorityComment:'比较设计说明'};
+function primaryMeasurementExcerpts(snapshot) {
+  const excerpts=[];
+  let omitted=0,remaining=3500;
+  for (const [index,measure] of (snapshot?.outcomes || []).entries()) {
+    if (measure.type!=='PRIMARY') continue;
+    const {rows,denoms}=measureRows(measure);
+    if (!rows.length) continue;
+    const text=[
+      `${snapshot.id} · 登记主要终点 #${index+1} · 组内测量值`,measure.title,
+      '时间 · '+registryValue(measure.timeFrame),'人群 · '+registryValue(measure.populationDescription),
+      '统计量 · '+registryValue(measure.paramType)+' · 离散量类型 · '+registryValue(measure.dispersionType),
+      registryTableText(denomHeaders,denoms),registryTableText(outcomeHeaders,rows)
+    ].join('\n');
+    if (excerpts.length<4 && text.length<=3000 && text.length<=remaining) {
+      excerpts.push(text);
+      remaining-=text.length;
+    } else omitted++;
+  }
+  return {excerpts,omitted};
+}
+
 function analysisRows(measure, labels=analysisFields) {
   const groups=new Map((measure.groups || []).map(g=>[g.id,g.title]));
   return (measure.analyses || []).flatMap((analysis,index)=>Object.entries(analysis).map(([field,value])=>{

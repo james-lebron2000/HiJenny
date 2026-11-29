@@ -67,7 +67,7 @@ async def model_json(prompt, content, schema, failure):
 
 class CandidateExcerpts(BaseModel):
     nct: str = Field(pattern=r"^NCT[0-9]{8}$")
-    excerpts: list[Annotated[str, Field(min_length=1, max_length=1000)]] = Field(min_length=1, max_length=16)
+    excerpts: list[Annotated[str, Field(min_length=1, max_length=3000)]] = Field(min_length=1, max_length=16)
 
 
 class ComparisonRequest(BaseModel):

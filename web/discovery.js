@@ -259,6 +259,14 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
       rows.map(([key,label])=>`<tr><th>${label}</th>${drafts.map(d=>'<td>'+esc(d?d[key]:'项目回执读取失败，请重试')+'</td>').join('')}</tr>`).join('')+
       '</tbody></table></div>'+indices.map((idx,i)=>drafts[i]?`<button type="button" data-compare-adopt="${i}">将 ${esc(snapshot.items[idx].id)} 对照结果填入提名空白项</button>`:'').join('');
     if (failures.length) body.insertAdjacentHTML('beforeend','<p>以下来源仍待补查，可重试：</p><ul>'+failures.map(f=>'<li>'+esc(f)+'</li>').join('')+'</ul>');
+    const measurements=reads.map((r,i)=>primaryMeasurementExcerpts(
+      r.status==='fulfilled' && r.value.results?.value.id===snapshot.items[indices[i]].id ? r.value.results.value : null));
+    for (const [i,entry] of measurements.entries()) {
+      if (!entry.excerpts.length && !entry.omitted) continue;
+      body.insertAdjacentHTML('beforeend',`<details><summary>${esc(snapshot.items[indices[i]].id)} · 拟供模型核查的主要终点测量表（${entry.excerpts.length}）</summary>
+        ${entry.excerpts.map(text=>`<pre>${esc(text)}</pre>`).join('')}
+        ${entry.omitted?`<p>另有 ${entry.omitted} 张表超出本轮摘录范围，可在登记结果详情查看。</p>`:''}</details>`);
+    }
     modelSettings.then(settings=>{
       const model=settings?.comparison_model || (settings?.available && settings.model);
       if (!model || !body.isConnected || version!==generation || drafts.some(d=>!d)) return;
@@ -275,7 +283,7 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
               ...outcomes.slice(0,4).map(o=>[o.measure,o.timeFrame].filter(Boolean).join(' · ')),
               ...(registry?.comparison?.['登记主要终点'] || []).slice(0,4),...(row.conditions || []),...(row.interventions || []).slice(0,3),
               ...(receipts.pubmed?.value.items || []).slice(0,3).map(p=>'PMID '+p.id+' · '+p.title)];
-            return {nct:row.id,excerpts:[...new Set(excerpts.filter(Boolean))].slice(0,16).map(t=>t.slice(0,1000))};
+            return {nct:row.id,excerpts:[...new Set([...measurements[i].excerpts,...excerpts.filter(Boolean).map(t=>t.slice(0,1000))])].slice(0,16)};
           });
           const answer=await api('/api/discovery/comparison-questions',jsonOptions('POST',{candidates}));
           if (version!==generation || !output.isConnected) return;

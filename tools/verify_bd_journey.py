@@ -140,6 +140,11 @@ def replay(url, browser):
         receipts = {"trials": {"at": "2026-11-30T01:00:00Z", "value": {"items": [
             {"id": nct, "detail": "Synthetic current status", "has_results": False,
              "comparison": {"登记主要终点": ["Synthetic registered endpoint"]}}]}}}
+        if nct == "NCT00000001":
+            receipts["results"] = {"at": "2026-11-30T01:00:00Z", "value": {"id": nct, "outcomes": [
+                {"type": "PRIMARY", "title": "Synthetic registered endpoint", "timeFrame": "Week 6",
+                 "groups": [{"id": "G1", "title": "Synthetic arm"}], "unitOfMeasure": "points",
+                 "classes": [{"categories": [{"measurements": [{"groupId": "G1", "value": "1.25"}]}]}]}]}}
         route.fulfill(json={"receipts": receipts, "failed": [{"source": "pubmed", "detail": "Synthetic timeout"}]})
     clinical.route("**/trial-checks/*", resume_pair)
     compare.locator("[data-complete-pair]").click()
@@ -149,6 +154,7 @@ def replay(url, browser):
     def model_questions(route):
         candidates = route.request.post_data_json["candidates"]
         assert all("Synthetic registered endpoint" in c["excerpts"] for c in candidates)
+        assert any("Week 6" in t and "1.25" in t and "points" in t for t in candidates[0]["excerpts"])
         assert all(clause not in str(candidates) for clause in buyer_rights.splitlines())
         assert "Synthetic counterargument" not in str(candidates) and "已有初步人体数据" not in str(candidates)
         route.fulfill(json={"model": "Synthetic gateway", "questions": [

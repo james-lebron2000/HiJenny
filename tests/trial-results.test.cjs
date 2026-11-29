@@ -54,3 +54,17 @@ test('highlight archived interval revisions only for uniquely comparable estimat
   updated.groups[0].title='Other dose';
   assert.equal(changes([measure],[updated]).length,0);
 });
+
+test('NX-13 archived primary measurement table retains every arm, period, statistic and denominator',()=>{
+  const build=runInNewContext(source+'\nprimaryMeasurementExcerpts');
+  const archive=readFileSync(join(__dirname,'../data/public/events/2026-11.jsonl'),'utf8').trim().split('\n').map(JSON.parse);
+  const event=archive.find(row=>row.id==='636a20680aafc0ae11e3325e81a1757041956371531c3f3400536712c23769d0');
+  const measure={...event.value.primary_outcomes[0],type:'PRIMARY'};
+  const snapshot={id:event.record,outcomes:[measure]};
+  const {excerpts,omitted}=build(snapshot);
+  assert.equal(omitted,0);
+  for (const term of ['Week 12','ITT','LEAST_SQUARES_MEAN','Standard Error','0.41','-2.29','-1.98','-2.11','33','15','score on a scale']) assert.ok(excerpts[0].includes(term),term);
+  const large=build({...snapshot,outcomes:[{...measure,populationDescription:'x'.repeat(3000)}]});
+  assert.equal(large.omitted,1);
+  assert.equal(large.excerpts.length,0);
+});
