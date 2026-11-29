@@ -76,7 +76,46 @@ function groupScreenedDrugs(rows) {
   return {groups:[...groups.values()],missing:rows.filter(row=>row.drug_interventions==null).length};
 }
 
-function drugGroupSummary(rows) {
+function disclosureCutoff(created) {
+  const date=new Date(created);
+  if (!created || !Number.isFinite(date.getTime())) return '';
+  return new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Taipei'}).format(date);
+}
+
+function bindDrugDisclosures(host) {
+  for (const button of host.querySelectorAll('[data-drug-disclosures]')) {
+    button.onclick=async()=>{
+      const asset=button.dataset.drugDisclosures, as_of=button.dataset.cutoff;
+      const panel=button.nextElementSibling;
+      button.disabled=true;
+      panel.textContent='正在核对公开归档…';
+      const sections=await Promise.all(['SEC','NMPA','Drugs@FDA','EMA'].map(async source=>{
+        const query=new URLSearchParams({asset,source,as_of});
+        const archive='#/public-events?'+query;
+        try {
+          const data=await api('/api/public-events?'+query+'&limit=2');
+          const rows=data.items.map(row=>{
+            const event='#/public-events?'+new URLSearchParams({event:row.id,as_of});
+            const value=typeof row.value==='string' ? ' · '+esc(row.value) : '';
+            const original=/^https?:\/\//i.test(row.url || '') ? ` · <a href="${esc(row.url)}" target="_blank" rel="noopener noreferrer">原文</a>` : '';
+            return `<li><a href="${esc(event)}">${esc(row.field)} · ${esc(row.source_date)} · ${esc(row.record)}</a>${value}${original}</li>`;
+          }).join('');
+          return `<section><a href="${esc(archive)}">${esc(source)} · ${data.total} 条匹配归档</a>${rows?'<ul>'+rows+'</ul>':''}</section>`;
+        } catch {
+          return `<p><a href="${esc(archive)}">${esc(source)} · 读取失败，打开归档重查</a></p>`;
+        }
+      }));
+      if (panel.isConnected) {
+        panel.innerHTML=`<p>按名称匹配 · 截至台北日期 ${esc(as_of)} · 每个来源最多预览两条。请核对资产、适应症和地区；零条表示本库未匹配。</p>`+sections.join('');
+        button.textContent='重新核对公开披露';
+        button.disabled=false;
+      }
+    };
+  }
+}
+
+function drugGroupSummary(rows,created) {
+  const cutoff=disclosureCutoff(created);
   if (!rows.length) return '';
   const {groups,missing}=groupScreenedDrugs(rows);
   const note=missing ? `<p>${missing} 项试验的快照未收录干预类型，须从登记原文核对。</p>` : '';
@@ -85,7 +124,9 @@ function drugGroupSummary(rows) {
     groups.map(g=>`<details><summary>${esc(g.name)} · ${g.trials.size} 项试验</summary><ul>`+
       [...g.trials.values()].map(({row,arms})=>`<li><a href="${esc(sourceLink(row))}" target="_blank" rel="noopener noreferrer">${esc(row.id)} · ${esc(row.title)}</a>
         · ${esc(row.phases.join(' / ') || '阶段未披露')} · ${esc(registryResultLabel(row.has_results))}
-        <p>关联组别 · ${esc([...arms].join(' / ') || '登记未列明')}</p></li>`).join('')+'</ul></details>').join('')+'</details>';
+        <p>关联组别 · ${esc([...arms].join(' / ') || '登记未列明')}</p></li>`).join('')+'</ul>'+
+      (cutoff ? `<button type="button" class="btn sm" data-drug-disclosures="${esc(g.name)}" data-cutoff="${cutoff}">核对监管与公司披露</button><div aria-live="polite"></div>` : '')+
+      '</details>').join('')+'</details>';
 }
 
 function screeningComparison(rows) {
@@ -163,11 +204,12 @@ function bindProjectScreening(button,projectId,selected) {
       const snapshot=await api('/api/projects/'+encodeURIComponent(projectId)+'/screening-snapshot');
       if (!panel.isConnected) return;
       panel.innerHTML=`<p>登记库命中 ${esc(snapshot.total ?? '未记录')} 条，本次保存 ${snapshot.items.length} 条 · ${esc(fmtDate(snapshot.created))}${snapshot.more_available?' · 尚有后续分页':''}</p>`+
-        drugGroupSummary(snapshot.items)+'<ol>'+snapshot.items.map(row=>`<li>${row.id===selected?'<strong>提名来源</strong> · ':''}<a href="${esc(sourceLink(row))}" target="_blank" rel="noopener noreferrer">${esc(row.id)} · ${esc(row.title)}</a>
+        drugGroupSummary(snapshot.items,snapshot.created)+'<ol>'+snapshot.items.map(row=>`<li>${row.id===selected?'<strong>提名来源</strong> · ':''}<a href="${esc(sourceLink(row))}" target="_blank" rel="noopener noreferrer">${esc(row.id)} · ${esc(row.title)}</a>
           <p>${esc([row.sponsor,...row.phases,row.status,registryResultLabel(row.has_results)].filter(Boolean).join(' · '))}</p>
           <p>登记干预 · ${esc(row.interventions.join(' / ') || '未披露')}</p></li>`).join('')+
-        '</ol><button class="btn sm" type="button">下载这批候选记录</button>';
-      panel.querySelector('button').onclick=()=>downloadOpportunityReport(snapshot,null,[]);
+        '</ol><button data-download-screening class="btn sm" type="button">下载这批候选记录</button>';
+      bindDrugDisclosures(panel);
+      panel.querySelector('[data-download-screening]').onclick=()=>downloadOpportunityReport(snapshot,null,[]);
       button.hidden=true;
     } catch (error) {
       panel.textContent='读取失败：'+error.message;
@@ -283,7 +325,7 @@ function renderDiscovery() {
       ${changes.length ? changes.map(change=>`<details><summary>${esc(change.kind)} · ${esc(change.id)} · ${esc(change.title)}</summary>
         <a href="${esc(sourceLink({id:change.id}))}" target="_blank" rel="noopener noreferrer">查看试验登记</a>
         ${(change.fields || []).map(f=>`<p>${esc(f.label)}：${esc(f.previous || '未披露')} → ${esc(f.current || '未披露')}</p>`).join('')}</details>`).join('') : '<p>两次取回的候选记录和登记字段一致。</p>'}</section>` : ''}
-      ${drugGroupSummary(snapshot.items)}
+      ${drugGroupSummary(snapshot.items,snapshot.created)}
       ${screeningComparison(snapshot.items)}
       ${snapshot.items.map((r,i)=>`<article class="card"><h3><a href="${esc(sourceLink(r))}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a></h3>
       <p>${esc([r.id,r.sponsor,r.phases.join(' / '),r.status].filter(Boolean).join(' · '))}</p>
@@ -304,6 +346,7 @@ function renderDiscovery() {
       '<p>没有匹配记录。可放宽阶段或申办方筛选。</p>'}
       ${snapshot.cursor?'<button type="button" class="btn" id="screen-next">继续取下一页并保存新版</button>':''}`;
     bindTrialResultButtons(results);
+    bindDrugDisclosures(results);
     $('#screen-export',root).onclick=()=>downloadOpportunityReport(snapshot,baseline,changes);
     $('#screen-recheck',root).onclick=()=>retrieve(snapshot, true);
     const more=$('#screen-next',root);
