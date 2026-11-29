@@ -28,6 +28,28 @@ function resultReviewLine(review) {
     核对凭据 · ${esc(review.after.reference)}<br>复核理由 · ${esc(review.after.reasoning)}</p>`;
 }
 
+function sourceRevisions(result, documents=[]) {
+  const sourceId=result.after.source_document?.document_id;
+  if (!sourceId) return [];
+  const successors=new Map(documents.filter(doc=>doc.supersedes).map(doc=>[doc.supersedes,doc]));
+  const seen=new Set([sourceId]), revisions=[];
+  let doc=successors.get(sourceId);
+  while (doc && !seen.has(doc.document_id)) {
+    revisions.push(doc);
+    seen.add(doc.document_id);
+    doc=successors.get(doc.document_id);
+  }
+  return revisions;
+}
+
+function sourceVersionLinks(result, documents=[]) {
+  const original=documents.find(doc=>doc.document_id===result.after.source_document?.document_id);
+  if (!original) return '';
+  const revisions=sourceRevisions(result,documents);
+  const link=(doc,label)=>doc.file_url ? `<a href="${esc(doc.file_url)}" target="_blank" rel="noopener">${esc(label)}</a>` : esc(label);
+  return `<dt>打开文件比对</dt><dd>${link(original,'回执引用原件')} ${revisions.map(doc=>link(doc,`后续文件：${doc.filename} · v${doc.version}`)).join(' · ')}</dd>`;
+}
+
 function validationResultHtml(event,data) {
   const reviews=data.reviews.filter(review=>review.entity_id===event.event_id);
   const editor=data.can_edit && (!data.gateway_user || data.gateway_user.toLowerCase()!==event.actor.toLowerCase());
@@ -42,6 +64,7 @@ function validationResultHtml(event,data) {
     <p>登记人 ${esc(event.actor)} · ${esc(fmtDate(event.ts))} · 资料截止 ${esc(r.data_cutoff)}</p>
     <dl>${resultFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(r[key])}</dd>`).join('')}
     ${r.source_document?`<dt>结果引用文件</dt><dd>${esc(validationDocumentCitation(r.source_document))}</dd>`:''}
+    ${sourceVersionLinks(event,data.documents)}
     <dt>冻结方案预定的行动</dt><dd>${esc(r.planned_action)}</dd></dl><div data-review-list>${reviews.map(resultReviewLine).join('')}</div>${form}</article>`;
 }
 
@@ -103,6 +126,12 @@ function decisionTasks(data) {
     const reviews=data.reviews.filter(r=>r.entity_id===id);
     const decision=data.decisions.find(d=>d.entity_id===id);
     const detail=`方案 v${result.after.plan_version} · 资料截止 ${result.after.data_cutoff} · ${result.actor}`;
+    const revisions=sourceRevisions(result,data.documents);
+    if (revisions.length) {
+      const newest=revisions[revisions.length-1];
+      tasks.push({label:'查看引用资料的后续版本',target:'result',id,
+        detail:`${detail} · ${result.after.source_document.filename} → ${newest.filename}（v${newest.version}）`});
+    }
     if (!reviews.length) tasks.push({label:'待独立复核',target:'result',id,detail});
     else if (!decision) tasks.push({label:'核对复核意见与负责人决定',target:'decision',id,detail});
     else if (reviews.some(r=>!decision.after.review_ids.includes(r.event_id))) {

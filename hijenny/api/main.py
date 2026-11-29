@@ -1231,7 +1231,8 @@ def create_app() -> FastAPI:
             reviews = store.list_review_events(session, project_id, limit=None, entity_type="validation_review")
             decisions = store.list_review_events(session, project_id, limit=None, entity_type="validation_decision")
             replies = store.list_review_events(session, project_id, limit=None, entity_type="bd_followup", action="reply")
-            documents = [{k: doc[k] for k in ("document_id", "filename", "version", "is_latest")}
+            documents = [dict(file_url=_stored_path_url(doc), **{k: doc[k] for k in
+                              ("document_id", "filename", "version", "is_latest", "supersedes")})
                          for doc in store.list_documents(session, project_id)]
         return {"documents": documents, "seller_replies": replies, "decisions": sorted(decisions, key=lambda e: e["after"]["version"], reverse=True), "reviews": reviews, "results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
                 "can_edit": not config.REQUIRE_PROJECT_ROLE or request.headers.get("X-Project-Role") == "editor",

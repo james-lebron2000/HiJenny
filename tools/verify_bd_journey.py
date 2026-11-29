@@ -181,6 +181,20 @@ def replay(url, browser):
                     "验证对应里程碑：早期人体 · 剂量与人群选择", "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
         assert section in report, section
 
+    revision = fixture.parents[1] / "sample_package_v2/Clinical_Study_Report_v2.0.pdf"
+    upload = clinical.request.post(f"{url}/api/projects/{asset_project}/documents?parse=false",
+                                   multipart={"files": {"name": revision.name, "mimeType": "application/pdf",
+                                                        "buffer": revision.read_bytes()}})
+    assert upload.ok, upload.text()
+    clinical.reload()
+    clinical.get_by_text("查看引用资料的后续版本").click()
+    receipt = clinical.locator("[data-result-record]")
+    for name, expected in [("回执引用原件", fixture), (revision.name, revision)]:
+        link = receipt.get_by_role("link", name=name)
+        expect(link).to_be_visible()
+        assert clinical.request.get(url + link.get_attribute("href")).body() == expected.read_bytes()
+    assert revision.name not in report
+
 
 def fill_textareas(form):
     for field in form.locator("textarea").all():
