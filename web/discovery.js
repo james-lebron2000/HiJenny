@@ -84,9 +84,27 @@ function comparePrimaryEndpoints(snapshot) {
   return rows;
 }
 
-async function checkTrialEvidence(id,read) {
+async function checkTrialEvidence(id,read,previous) {
+  const receipts=new Map(previous?.id===id ? previous.receipts : []);
+  const failed=[];
+  async function obtain(source,fetch) {
+    if (!receipts.has(source)) {
+      try {
+        const value=await fetch();
+        receipts.set(source,{value,at:new Date().toISOString()});
+      } catch (error) {
+        failed.push(source);
+        throw error;
+      }
+    }
+    return receipts.get(source).value;
+  }
   const sources=await Promise.allSettled(['trials','pubmed'].map(source=>
-    read('/api/research/search',jsonOptions('POST',{source,query:id}))));
+    obtain(source,async()=>{
+      const response=await read('/api/research/search',jsonOptions('POST',{source,query:id}));
+      if (!Array.isArray(response?.items)) throw Error('来源响应缺少记录列表');
+      return response;
+    })));
   const [registry,pubmed]=sources;
   const trial=registry.value?.items.find(item=>item.id===id);
   const lines=[],actions=[];
@@ -100,8 +118,11 @@ async function checkTrialEvidence(id,read) {
     lines.push('登记主要终点 · '+(endpoints.join(' / ') || '未披露'));
     if (trial.has_results) {
       try {
-        const results=await read('/api/research/trials/'+encodeURIComponent(id)+'/results');
-        if (results.id!==id) throw Error('登记号不一致');
+        const results=await obtain('results',async()=>{
+          const response=await read('/api/research/trials/'+encodeURIComponent(id)+'/results');
+          if (response?.id!==id || !Array.isArray(response.outcomes)) throw Error('登记结果无法匹配');
+          return response;
+        });
         lines.push('登记结果 · '+results.outcomes.length+' 项终点记录');
         endpointRows=comparePrimaryEndpoints(results);
         if (endpointRows.length) {
@@ -124,15 +145,18 @@ async function checkTrialEvidence(id,read) {
     if (papers.length) actions.push('逐篇核对实际研究人群、终点与同一试验的重复分析。');
     if (papers.some(p=>p.notices?.length)) actions.push('核查出版状态及更正内容，确认受影响的数据。');
   }
-  return {lines,actions,papers,endpointRows,checked:new Date().toISOString()};
+  const labels={trials:'试验登记',pubmed:'PubMed',results:'登记结果'};
+  for (const [key,receipt] of receipts) lines.push(labels[key]+'取回于 '+receipt.at);
+  return {id,receipts,failed,lines,actions,papers,endpointRows,checked:new Date().toISOString()};
 }
 
 function bindTrialCheck(button) {
-  button.onclick=async()=>{
+  async function run(previous) {
     const id=button.dataset.checkTrial,panel=button.nextElementSibling;
     button.disabled=true;panel.textContent='正在核查登记与关联论文…';
     try {
-      const {lines,actions,papers,endpointRows,checked}=await checkTrialEvidence(id,api);
+      const evidence=await checkTrialEvidence(id,api,previous);
+      const {lines,actions,papers,endpointRows,checked}=evidence;
       if (!panel.isConnected) return;
       panel.innerHTML=`<p><a href="${esc(sourceLink({id}))}" target="_blank" rel="noopener noreferrer">${esc(id)}</a> · 核查于 ${esc(fmtDate(checked))}</p>
         <ul>${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul>
@@ -143,7 +167,10 @@ function bindTrialCheck(button) {
           <a href="${esc(sourceLink({id,postedResult:true}))}" target="_blank" rel="noopener noreferrer">核对登记结果原件</a></details>`:''}
         ${papers.length?`<details><summary>本次取回的论文</summary>${papers.map(p=>`<p><a href="${esc(sourceLink(p))}" target="_blank" rel="noopener noreferrer">PMID ${esc(p.id)} · ${esc(p.title)}</a></p>${publicationNotices(p)}`).join('')}</details>`:''}
         <p>下一步核查</p><ul>${actions.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>
-        <button type="button">把核查依据加入提名草稿</button><p role="status"></p>`;
+        <button type="button">把核查依据加入提名草稿</button><p role="status"></p>
+        ${evidence.failed.length?'<button type="button" data-retry-source>只重试读取失败的来源</button>':''}`;
+      const retry=panel.querySelector('[data-retry-source]');
+      if (retry) retry.onclick=()=>run(evidence);
       panel.querySelector('button').onclick=()=>{
         const form=panel.closest('article').querySelector('form[data-candidate]');
         const field=form.elements.decision_evidence;
@@ -158,7 +185,8 @@ function bindTrialCheck(button) {
       };
     } catch (error) {panel.textContent='核查未完成：'+error.message;}
     finally {button.disabled=false;}
-  };
+  }
+  button.onclick=()=>run();
 }
 
 function bindTrialPublications(panel) {

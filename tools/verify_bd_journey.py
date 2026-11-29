@@ -133,13 +133,27 @@ def replay(url, browser):
     clinical.route("**/api/public-events?**", rights_disclosure)
     nomination.get_by_text("核查目标地区的公开权益披露").click()
     nomination.locator("[data-rights-region]").fill("Synthetic territory")
+    source_calls = []
     def evidence_search(route):
         source = route.request.post_data_json["source"]
+        source_calls.append(source)
+        if source == "pubmed" and source_calls.count("pubmed") == 1:
+            route.fulfill(status=503, json={"detail": "temporary source failure"})
+            return
         items = [{"id": record["id"], "detail": "Synthetic status", "has_results": True}] if source == "trials" else []
         if source == "pubmed" and route.request.post_data_json["query"] == "Synthetic asset":
             items = [{"id": "12345", "title": "Synthetic related study", "registered_trials": ["NCT00000002"]}]
         route.fulfill(json={"items": items, "total": len(items)})
     clinical.route("**/api/research/search", evidence_search)
+    clinical.locator("[data-check-trial]").click()
+    check = clinical.locator("[data-check-trial] + div")
+    expect(check).to_contain_text("PubMed 读取失败")
+    expect(check).to_contain_text("登记结果 · 1 项终点记录")
+    received = check.get_by_text("试验登记取回于", exact=False).inner_text()
+    check.locator("[data-retry-source]").click()
+    expect(check).to_contain_text("PubMed 命中 0 条")
+    expect(check).to_contain_text(received)
+    assert source_calls.count("trials") == 1 and source_calls.count("pubmed") == 2
     nomination.locator("[data-check-candidate]").click()
     summary = nomination.locator("[data-candidate-check]")
     expect(summary).to_contain_text("目标地区命中 1 条")

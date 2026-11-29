@@ -69,6 +69,13 @@ test('trial evidence check keeps partial results and follows posted results inde
   assert.ok(result.lines.includes('登记结果 · 1 项终点记录'));
   assert.ok(result.lines.includes('PubMed 读取失败'));
   assert.ok(!result.lines.some(line=>line.includes('命中 0')));
+  const retry=await check(result.id,async(path,body)=>{
+    assert.equal(body.source,'pubmed');
+    return {items:[],total:0};
+  },result);
+  assert.equal(retry.failed.length,0);
+  assert.equal(retry.receipts.get('results'),result.receipts.get('results'));
+  assert.equal(retry.receipts.get('trials'),result.receipts.get('trials'));
 });
 
 test('compare current primary outcomes without treating secondary, missing or ambiguous matches as concordant',()=>{
