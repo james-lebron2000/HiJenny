@@ -239,6 +239,31 @@ const nominationFields=[
   ['confirmation_reference','书面回复的日期及项目内凭据位置',false]
 ];
 
+function bindFilingHistory(details,asset) {
+  let loaded=false;
+  details.ontoggle=async()=>{
+    if (!details.open || loaded) return;
+    loaded=true;
+    const panel=details.querySelector('div');
+    const record=details.dataset.filingHistory;
+    panel.textContent='正在回查同一申报及明确关联的文件…';
+    const sections=await Promise.all([['source_record','本申报的已核条款'],['related_sec_record','明确引用本申报的后续披露']].map(async ([field,label])=>{
+      const query=new URLSearchParams({asset,exact_asset:'true',source:'SEC',kind:'reviewed',[field]:record});
+      const full=`<a href="#/public-events?${esc(query.toString())}">${label}</a>`;
+      try {
+        const data=await api('/api/public-events?'+query+'&limit=20');
+        const rows=data.items.map(row=>`<li>${esc(row.field)} · ${esc(row.value)}<br>
+          适用地区 · ${esc(row.region || '该条归档未列明')} · 披露日 ${esc(row.source_date)} ·
+          <a href="${esc(row.url)}" target="_blank" rel="noopener noreferrer">${esc(row.record)}</a></li>`);
+        return {html:`<section>${full} · 共 ${esc(data.total)} 条，展示 ${rows.length} 条<ul>${rows.join('')}</ul></section>`};
+      } catch {return {failed:true,html:`<p>${full} · 读取失败，收起后可重试。</p>`};}
+    }));
+    if (!panel.isConnected) return;
+    panel.innerHTML='<p>按资产和申报编号回查。每项条款保留原件披露的地区范围。</p>'+sections.map(s=>s.html).join('');
+    loaded=!sections.some(s=>s.failed);
+  };
+}
+
 function bindRightsLookup(form) {
   const lookup=form.querySelector('[data-lookup-rights]');
   const region=form.querySelector('[data-rights-region]');
@@ -268,6 +293,12 @@ function bindRightsLookup(form) {
           <a href="${esc(row.url)}" target="_blank" rel="noopener noreferrer">核对 SEC 原件</a></p>
           <button type="button" data-cite-rights="${index}">引用到已公开条款</button></section>`).join('')+
         '<p role="status"></p>';
+      const accessions=new Set(data.items.map(row=>row.related_sec_record || row.record)
+        .filter(id=>/^\d{10}-\d{2}-\d{6}$/.test(id)));
+      for (const id of accessions) {
+        panel.insertAdjacentHTML('beforeend',`<details data-filing-history="${esc(id)}"><summary>回查交易条款及后续披露 · ${esc(id)}</summary><div aria-live="polite"></div></details>`);
+        bindFilingHistory(panel.lastElementChild,label);
+      }
       for (const button of panel.querySelectorAll('[data-cite-rights]')) {
         button.onclick=()=>{
           const row=data.items[Number(button.dataset.citeRights)];

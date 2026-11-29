@@ -72,18 +72,29 @@ def replay(url, browser):
     def rights_disclosure(route):
         from urllib.parse import parse_qs, urlsplit
         query = parse_qs(urlsplit(route.request.url).query)
-        assert query["asset"] == ["Synthetic asset"] and query["region"] == ["Synthetic territory"]
+        assert query["asset"] == ["Synthetic asset"]
+        if "region" not in query:
+            field = "source_record" if "source_record" in query else "related_sec_record"
+            assert query[field] == ["0000000001-24-000001"]
+            item = {"field": field, "value": "Synthetic regional terms", "region": "Wider region",
+                    "record": query[field][0], "source_date": "2026-11-01", "url": "https://www.sec.gov/"}
+            route.fulfill(json={"total": 1, "items": [item]})
+            return
+        assert query["region"] == ["Synthetic territory"]
         assert query["kind"] == ["reviewed"] and query["exact_asset"] == ["true"]
         route.fulfill(json={"total": 1, "items": [{
             "asset": "Synthetic asset", "region": "Synthetic territory", "source_date": "2026-11-01",
             "field": "License scope", "value": "Synthetic grant", "record": "Synthetic filing",
-            "url": "https://www.sec.gov/", "id": "synthetic-event"
+            "url": "https://www.sec.gov/", "id": "synthetic-event", "related_sec_record": "0000000001-24-000001"
         }]})
 
     clinical.route("**/api/public-events?**", rights_disclosure)
     nomination.get_by_text("核查目标地区的公开权益披露").click()
     nomination.locator("[data-rights-region]").fill("Synthetic territory")
     nomination.locator("[data-lookup-rights]").click()
+    nomination.locator("[data-filing-history] summary").click()
+    expect(nomination.locator("[data-filing-history] li")).to_have_count(2)
+    expect(nomination.locator("[data-filing-history] li").first).to_contain_text("Wider region")
     nomination.get_by_text("引用到已公开条款").click()
     expect(nomination.locator("[name=public_reference]")).to_have_value(
         "2026-11-01 · SEC Synthetic filing · https://www.sec.gov/ · 归档 synthetic-event")
