@@ -25,9 +25,8 @@ function suggestConditionJoin(description, terms) {
   return /^(?:或(?:者)?|or|または|もしくは)$/i.test(between)?'OR':'AND';
 }
 
-function privateRightsClauses(description) {
-  return [...new Set(description.split(/[，,。；;！？!?\n]/).map(s=>s.trim()).filter(s=>
-    /权益|再许可|选择权|(?:开发|注册|商业化|转让|许可)权|\b(?:rights|licen[cs]ing rights|sublicen[cs]e)\b|開発権|販売権|導入権/i.test(s)))];
+function privateIntentClauses(description, pattern) {
+  return [...new Set(description.split(/[，,。；;！？!?\n]/).map(s=>s.trim()).filter(s=>pattern.test(s)))];
 }
 
 function suggestScreenTerms(description) {
@@ -209,6 +208,16 @@ function sharedComparisonPicker(rows) {
     <button type="button">比较项目证据</button><div aria-live="polite"></div></details>`;
 }
 
+function applyCandidateReview(form,draft,buyerEvidence) {
+  for (const [key,text] of Object.entries(draft)) {
+    const field=form.elements[key];
+    const inherited=key==='decision_evidence' && buyerEvidence && field.value===buyerEvidence;
+    if (field.value.trim() && !inherited) continue;
+    const value=inherited ? buyerEvidence+'\n'+text : text;
+    if (value.length<=field.maxLength) field.value=value;
+  }
+}
+
 function bindSharedComparison(panel,snapshot,project,modelSettings) {
   if (!panel) return;
   const [left,right]=panel.querySelectorAll('select');
@@ -274,7 +283,7 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
     for (const adopt of body.querySelectorAll('[data-compare-adopt]')) adopt.onclick=()=>{
       const i=Number(adopt.dataset.compareAdopt);
       const form=panel.parentElement.querySelector(`form[data-candidate="${indices[i]}"]`);
-      for (const [key,value] of Object.entries(drafts[i])) if (!form.elements[key].value.trim() && value.length<=form.elements[key].maxLength) form.elements[key].value=value;
+      applyCandidateReview(form,drafts[i],snapshot.buyer_evidence);
       form.closest('details').open=true;form.elements.asset.focus();
     };
   };
@@ -919,6 +928,7 @@ function downloadOpportunityReport(snapshot, baseline, changes) {
   if (origin) lines.push('发起筛选的归档 · '+origin.asset+' · '+origin.trial+' · '+origin.field+' · '+origin.disclosed,
     'HiJenny 动态编号 '+origin.event_id, sourceLink({id:origin.trial}));
   if (snapshot.buyer_rights) lines.push('买方目标权益（内部） · '+snapshot.buyer_rights);
+  if (snapshot.buyer_evidence) lines.push('买方待核证据（内部） · '+snapshot.buyer_evidence);
   if (snapshot.pages) lines.push('已取页数 '+snapshot.pages);
   for (const [key,label] of Object.entries({condition:'适应症',intervention:'输入的干预名称',population_terms:'目标人群全文检索词',phase:'阶段',
     sponsor:'主要申办方',country:'研究中心所在地',results:'登记结果'})) {
@@ -1003,6 +1013,7 @@ function renderDiscovery() {
     <label>主要申办方（可选）<input name="sponsor" maxlength="200" placeholder="英文机构名"></label>
     <small>筛选词将发送至 ClinicalTrials.gov。登记申办方与候选干预的交易权属需分别核实。</small>
     <label>买方目标权益（内部，可选）<textarea data-buyer-rights maxlength="3000" placeholder="例如：中国开发与注册权，商业化权益待议"></textarea></label>
+    <label>买方待核证据（内部，可选）<textarea data-buyer-evidence maxlength="3000" placeholder="例如：确认目标人群是否已有可复核的人体数据"></textarea></label>
     <small>随本浏览器候选快照、项目共享及候选集报告保存。登记库只接收上方公开检索条件。</small>
     <button class="btn primary" type="submit">筛选并保存快照</button></form>
     <details class="card"><summary>项目成员共享的候选集</summary>
@@ -1043,8 +1054,9 @@ function renderDiscovery() {
     else intent.focus();
   }
   function showTerms(terms) {
-    const rights=privateRightsClauses(intent.value);
-    if (!terms.length && !rights.length) {
+    const rights=privateIntentClauses(intent.value,/权益|再许可|选择权|(?:开发|注册|商业化|转让|许可)权|\b(?:rights|licen[cs]ing rights|sublicen[cs]e)\b|開発権|販売権|導入権/i);
+    const evidence=privateIntentClauses(intent.value,/人体数据|human data|ヒト.*データ/i);
+    if (!terms.length && !rights.length && !evidence.length) {
       suggestions.textContent='未识别适应症或人群词，请在下方直接填写公开检索条件。';
       return;
     }
@@ -1054,13 +1066,15 @@ function renderDiscovery() {
     suggestions.innerHTML='<p>选择要检索的词。若有排除条件，请在提交前核对检索式；目标权益与研究站点分别评估。</p>'+joins+
       terms.map(({field,value},i)=>`<label><input type="checkbox" data-term="${i}"> ${field==='condition'?'适应症':'登记全文'} · ${esc(value)}</label>`).join('')+
       rights.map((clause,i)=>`<label><input type="checkbox" data-private-rights="${i}"> 买方目标权益（不加入登记检索式）· ${esc(clause)}</label>`).join('')+
-      (/人体数据|human data|ヒト.*データ/i.test(intent.value)?'<p>人体数据需回查实际结果和分析人群。仅凭这项要求无法指定试验阶段或登记结果状态。</p>':'')+
+      evidence.map((clause,i)=>`<label><input type="checkbox" data-private-evidence="${i}"> 买方待核证据 · ${esc(clause)}</label>`).join('')+
+      (evidence.length?'<p>人体数据需回查实际结果和分析人群。仅凭这项要求无法指定试验阶段或登记结果状态。</p>':'')+
       '<button type="button" data-apply-terms>加入当前筛选条件</button><p role="status"></p>';
     suggestions.querySelector('[data-apply-terms]').onclick=()=>{
       const selected=[...suggestions.querySelectorAll('[data-term]:checked')].map(box=>terms[Number(box.dataset.term)]);
       const message=suggestions.querySelector('[role=status]');
       const selectedRights=[...suggestions.querySelectorAll('[data-private-rights]:checked')].map(box=>rights[Number(box.dataset.privateRights)]);
-      if (!selected.length && !selectedRights.length) {message.textContent='请先选择检索词或目标权益。';return;}
+      const selectedEvidence=[...suggestions.querySelectorAll('[data-private-evidence]:checked')].map(box=>evidence[Number(box.dataset.privateEvidence)]);
+      if (!selected.length && !selectedRights.length && !selectedEvidence.length) {message.textContent='请先选择要采用的项目。';return;}
       const edits=[];
       for (const field of ['condition','population_terms']) {
         const input=form.elements[field];
@@ -1072,10 +1086,11 @@ function renderDiscovery() {
         if (value.length>input.maxLength) {message.textContent='合并后超过字段长度，请在筛选表单中调整。';return;}
         edits.push([input,value]);
       }
-      if (selectedRights.length) {
-        const input=form.querySelector('[data-buyer-rights]');
-        const value=[...new Set([...input.value.split('\n'),...selectedRights].filter(Boolean))].join('\n');
-        if (value.length>input.maxLength) {message.textContent='目标权益超过字段长度，请在下方调整。';return;}
+      for (const [selector,clauses] of [['[data-buyer-rights]',selectedRights],['[data-buyer-evidence]',selectedEvidence]]) {
+        if (!clauses.length) continue;
+        const input=form.querySelector(selector);
+        const value=[...new Set([...input.value.split('\n'),...clauses].filter(Boolean))].join('\n');
+        if (value.length>input.maxLength) {message.textContent='买方要求超过字段长度，请在下方调整。';return;}
         edits.push([input,value]);
       }
       for (const [input,value] of edits) input.value=value;
@@ -1108,6 +1123,7 @@ function renderDiscovery() {
     select.innerHTML='<option value="">选择快照</option>'+history().map(s=>option(s.id,snapshot?.id,
       opportunityTopic(s.criteria)+' · '+s.items.length+' 条 · '+fmtDate(s.created))).join('');
     form.querySelector('[data-buyer-rights]').value=snapshot?.buyer_rights || '';
+    form.querySelector('[data-buyer-evidence]').value=snapshot?.buyer_evidence || '';
     if (!snapshot) { results.replaceChildren(); return; }
     form.elements.intervention.value='';
     form.elements.population_terms.value='';
@@ -1121,6 +1137,7 @@ function renderDiscovery() {
     results.innerHTML=`<h2>${esc(opportunityTopic(snapshot.criteria))} · 候选试验</h2>
       <p>筛选时数据库命中 ${esc(snapshot.total)} 条；本快照保存 ${snapshot.items.length} 条。检索时间 ${esc(fmtDate(snapshot.created))}。</p>
       ${snapshot.buyer_rights?`<p>本版买方目标权益 · ${esc(snapshot.buyer_rights)}</p>`:''}
+      ${snapshot.buyer_evidence?`<p>本版买方待核证据 · ${esc(snapshot.buyer_evidence)}</p>`:''}
       ${screeningOriginHtml(snapshot.screening_origin)}
       ${registrySearchTerm(snapshot.criteria.intervention,snapshot.registry_intervention)}
       ${parent?`<p><a href="#/discovery?snapshot=${encodeURIComponent(parent.id)}">打开上一版候选快照</a></p>`:''}
@@ -1170,6 +1187,7 @@ function renderDiscovery() {
       ${snapshot.cursor?'<button type="button" class="btn" id="screen-next">继续取下一页并保存新版</button>':''}`;
     for (const candidate of results.querySelectorAll('form[data-candidate]')) {
       candidate.elements.rights_needed.value=snapshot.buyer_rights || '';
+      candidate.elements.decision_evidence.value=snapshot.buyer_evidence || '';
       const selected=snapshot.items[Number(candidate.dataset.candidate)];
       const alternative=candidate.querySelector('[data-alternative]');
       if (alternative) alternative.ontoggle=()=>{
@@ -1246,6 +1264,8 @@ function renderDiscovery() {
         items:[...byId.values()],parent:previous?.id || null,recheckedFrom:recheck ? previous.id : null};
       const buyerRights=previous ? previous.buyer_rights : form.querySelector('[data-buyer-rights]').value.trim();
       if (buyerRights) next.buyer_rights=buyerRights;
+      const buyerEvidence=previous ? previous.buyer_evidence : form.querySelector('[data-buyer-evidence]').value.trim();
+      if (buyerEvidence) next.buyer_evidence=buyerEvidence;
       localStorage.setItem(prefix+next.id,JSON.stringify(next));
       startingOrigin=null; $('#screen-start',root).replaceChildren();
       snapshot=next;window.history.replaceState(null,'','#/discovery?snapshot='+encodeURIComponent(next.id));paint();status.textContent='候选集已保存在本浏览器。';
@@ -1272,9 +1292,7 @@ function renderDiscovery() {
       const candidate=results.querySelector(`form[data-candidate="${index}"]`);
       const rows=snapshot.items;
       const draft=screeningReview(rows[index],rows.filter(row=>row.has_results===true).length,rows.length);
-      for (const [key,value] of Object.entries(draft)) {
-        if (!candidate.elements[key].value.trim()) candidate.elements[key].value=value;
-      }
+      applyCandidateReview(candidate,draft,snapshot.buyer_evidence);
       candidate.closest('details').open=true;
       candidate.elements.asset.focus();
       return;
@@ -1319,6 +1337,7 @@ function renderDiscovery() {
     const screened_set={created:snapshot.created,total:snapshot.total,pages:snapshot.pages,
       more_available:Boolean(snapshot.cursor || snapshot.more_available),items:snapshot.items};
     if (snapshot.buyer_rights) screened_set.buyer_rights=snapshot.buyer_rights;
+    if (snapshot.buyer_evidence) screened_set.buyer_evidence=snapshot.buyer_evidence;
     const origin=decisionHandoff?.snapshot.id===snapshot.id && decisionHandoff.nct===entry.id
       ? {decision_origin:{project_id:decisionProject,decision_id:decisionId}} : {};
     const values={...origin,screened_set,asset:formData.get('asset'),rationale:formData.get('rationale'),nomination};

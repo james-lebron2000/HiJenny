@@ -75,6 +75,7 @@ def replay(url, browser):
         box.check()
     expect(bd.locator('[data-join="condition"]')).to_have_value("OR")
     expect(bd.locator("#suggested-terms")).to_contain_text("人体数据需回查")
+    bd.locator("[data-private-evidence]").check()
     for box in bd.locator("[data-private-rights]").all():
         box.check()
     bd.locator("[data-apply-terms]").click()
@@ -86,6 +87,7 @@ def replay(url, browser):
     expect(bd.locator("[name=results]")).to_have_value("")
     with bd.expect_request("**/api/discovery/screen") as registry_request:
         bd.locator("#screen-form button[type=submit]").click()
+    assert "已有初步人体数据" not in str(registry_request.value.post_data_json)
     assert "buyer_rights" not in registry_request.value.post_data_json["criteria"]
     assert all(clause not in str(registry_request.value.post_data_json) for clause in buyer_rights.splitlines())
     bd.get_by_text("项目成员共享的候选集").click()
@@ -104,6 +106,7 @@ def replay(url, browser):
     expect(shared_check.get_by_role("button", name="执行并保存尚缺的来源核查")).to_be_visible()
     clinical.get_by_text("将候选资产转入尽调").first.click()
     nomination = clinical.locator("form[data-candidate]").first
+    expect(nomination.locator("[name=decision_evidence]")).to_have_value("已有初步人体数据")
     expect(nomination.locator("[name=rights_needed]")).to_have_value(buyer_rights)
     picker = nomination.locator("[data-registry-drug]")
     expect(picker).to_contain_text("Comparator · 阳性对照组（B）")
@@ -130,7 +133,7 @@ def replay(url, browser):
     def model_questions(route):
         candidates = route.request.post_data_json["candidates"]
         assert all(clause not in str(candidates) for clause in buyer_rights.splitlines())
-        assert "Synthetic counterargument" not in str(candidates)
+        assert "Synthetic counterargument" not in str(candidates) and "已有初步人体数据" not in str(candidates)
         route.fulfill(json={"model": "Synthetic gateway", "questions": [
             {"nct": c["nct"], "quote": c["excerpts"][0], "question": "Which source would resolve this?"}
             for c in candidates]})
@@ -139,7 +142,8 @@ def replay(url, browser):
     compare.locator('[data-question-id="NCT00000001"]').click()
     assert "Synthetic gateway 建议核查" in nomination.locator("[name=decision_evidence]").input_value()
     compare.locator('[data-compare-adopt="1"]').click()
-    assert "中断原因" in clinical.locator('form[data-candidate="1"] [name=decision_evidence]').input_value()
+    combined = clinical.locator('form[data-candidate="1"] [name=decision_evidence]').input_value()
+    assert "中断原因" in combined and "已有初步人体数据" in combined
     expect(nomination.locator("[name=rationale]")).to_have_value(citation)
     shared_check.locator("summary").click()
     shared_check.locator("summary").click()
