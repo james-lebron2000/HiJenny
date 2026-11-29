@@ -150,9 +150,22 @@ async function checkTrialEvidence(id,read,previous) {
   return {id,receipts,failed,lines,actions,papers,endpointRows,checked:new Date().toISOString()};
 }
 
-function bindTrialCheck(button) {
+function bindTrialCheck(button,snapshotId,project) {
+  const id=button.dataset.checkTrial,panel=button.nextElementSibling;
+  const key='hijenny.trial-check.v1.'+JSON.stringify([project || '',snapshotId,id]);
+  let saved;
+  try {saved=JSON.parse(localStorage.getItem(key));} catch {saved=null;}
+  if (saved?.id===id && Array.isArray(saved.receipts)) {
+    panel.innerHTML=`<p>本机保存的未完成核查 · ${esc(fmtDate(saved.checked))}</p>
+      <button type="button" data-resume-check>继续本机保存的核查</button>
+      <button type="button" data-clear-check>清除本机记录</button>`;
+    panel.querySelector('[data-resume-check]').onclick=()=>run(saved);
+    panel.querySelector('[data-clear-check]').onclick=()=>{
+      try {localStorage.removeItem(key);panel.replaceChildren();}
+      catch {panel.textContent='浏览器未允许清除本机记录。';}
+    };
+  }
   async function run(previous) {
-    const id=button.dataset.checkTrial,panel=button.nextElementSibling;
     button.disabled=true;panel.textContent='正在核查登记与关联论文…';
     try {
       const evidence=await checkTrialEvidence(id,api,previous);
@@ -168,9 +181,23 @@ function bindTrialCheck(button) {
         ${papers.length?`<details><summary>本次取回的论文</summary>${papers.map(p=>`<p><a href="${esc(sourceLink(p))}" target="_blank" rel="noopener noreferrer">PMID ${esc(p.id)} · ${esc(p.title)}</a></p>${publicationNotices(p)}`).join('')}</details>`:''}
         <p>下一步核查</p><ul>${actions.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>
         <button type="button">把核查依据加入提名草稿</button><p role="status"></p>
-        ${evidence.failed.length?'<button type="button" data-retry-source>只重试读取失败的来源</button>':''}`;
+        ${evidence.failed.length?'<button type="button" data-retry-source>只重试读取失败的来源</button> <button type="button" data-save-check>保存到本机，稍后继续</button>':''}`;
       const retry=panel.querySelector('[data-retry-source]');
-      if (retry) retry.onclick=()=>run(evidence);
+      if (retry) {
+        retry.onclick=()=>run(evidence);
+        panel.querySelector('[data-save-check]').onclick=()=>{
+          const record={id,checked,receipts:[...evidence.receipts]};
+          try {
+            localStorage.setItem(key,JSON.stringify(record));
+            saved=record;
+            panel.querySelector('[role=status]').textContent='已保存。可在本浏览器重新打开同一快照继续。';
+          } catch {panel.querySelector('[role=status]').textContent='本机存储不可用或空间不足，可在本页继续核查。';}
+        };
+      } else if (saved) {
+        try {
+          if (localStorage.getItem(key)===JSON.stringify(saved)) localStorage.removeItem(key);
+        } catch {panel.querySelector('[role=status]').textContent='上次保存的本机记录未能清除。';}
+      }
       panel.querySelector('button').onclick=()=>{
         const form=panel.closest('article').querySelector('form[data-candidate]');
         const field=form.elements.decision_evidence;
@@ -927,7 +954,7 @@ function renderDiscovery() {
       bindNominationDrug(candidate,snapshot.items[Number(candidate.dataset.candidate)]);
       bindRightsLookup(candidate);
     }
-    for (const button of results.querySelectorAll('[data-check-trial]')) bindTrialCheck(button);
+    for (const button of results.querySelectorAll('[data-check-trial]')) bindTrialCheck(button,snapshot.id,sharedProject);
     for (const panel of results.querySelectorAll('[data-trial-papers]')) bindTrialPublications(panel);
     for (const panel of results.querySelectorAll('[data-eligibility]')) bindEligibility(panel,panel.dataset.eligibility);
     bindTrialResultButtons(results);
