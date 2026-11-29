@@ -20,6 +20,8 @@ import sys
 from threading import BoundedSemaphore
 import re
 from contextlib import asynccontextmanager
+from datetime import date
+from uuid import UUID
 from pathlib import Path
 from typing import Annotated, Any, Literal
 from urllib.parse import quote
@@ -521,6 +523,17 @@ class ValidationPlan(BaseModel):
     favorable: PlanText
     unfavorable: PlanText
     inconclusive: PlanText
+
+
+class ValidationResult(BaseModel):
+    submission_id: UUID
+    actor: str = Field(min_length=1, max_length=120)
+    data_cutoff: date
+    observations: PlanText
+    source: PlanText
+    permission_basis: PlanText
+    deviations: PlanText
+    outcome: Literal["favorable", "unfavorable", "inconclusive"]
 
 
 def create_app() -> FastAPI:
@@ -1184,7 +1197,8 @@ def create_app() -> FastAPI:
         with store.session_scope() as session:
             _project_or_404(session, project_id)
             events = store.list_review_events(session, project_id, limit=None, entity_type="validation_plan")
-        return {"versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
+            results = store.list_review_events(session, project_id, limit=None, entity_type="validation_result")
+        return {"results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
                 "can_edit": not config.REQUIRE_PROJECT_ROLE or request.headers.get("X-Project-Role") == "editor",
                 "gateway_user": gateway_user(request) if config.REQUIRE_REVIEW_ACTOR else None}
 
@@ -1208,6 +1222,28 @@ def create_app() -> FastAPI:
                 raise HTTPException(409, "方案已有新版本。请对照最新版本后重新提交。")
             return store.log_review_event(session, project_id, "validation_plan", project_id, actor,
                                           "freeze_plan", after=fields)
+
+    @project_api.post("/api/projects/{project_id}/validation-plans/{plan_id}/results")
+    def record_validation_result(request: Request, project_id: str, plan_id: str, payload: ValidationResult):
+        actor = review_actor(request, payload.actor.strip())
+        if not actor:
+            raise HTTPException(422, "请填写结果登记人。")
+        fields = payload.model_dump(mode="json", exclude={"actor"})
+        with store.session_scope() as session:
+            session.execute(text("BEGIN IMMEDIATE"))
+            _project_or_404(session, project_id)
+            plans = store.list_review_events(session, project_id, limit=None, entity_type="validation_plan")
+            plan = next((p for p in plans if p["event_id"] == plan_id), None)
+            if plan is None:
+                raise HTTPException(404, "未找到本项目的冻结方案。")
+            fields.update(plan_version=plan["after"]["version"], planned_action=plan["after"][payload.outcome])
+            for event in store.list_review_events(session, project_id, limit=None, entity_type="validation_result"):
+                if event["after"]["submission_id"] == fields["submission_id"]:
+                    if event["entity_id"] == plan_id and event["actor"] == actor and event["after"] == fields:
+                        return event
+                    raise HTTPException(409, "此回执编号已有其他内容，请核对已登记结果。")
+            return store.log_review_event(session, project_id, "validation_result", plan_id, actor,
+                                          "record_result", after=fields)
 
     @project_api.get("/api/projects/{project_id}/screening-snapshot")
     def screening_snapshot(project_id: str):

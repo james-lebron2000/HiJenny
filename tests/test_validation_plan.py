@@ -38,3 +38,20 @@ def test_freeze_retry_revision_scope_and_history(tmp_path, monkeypatch):
     assert history["versions"][1]["actor"] == "editor1"
     assert client.post(url, json=fields, headers=reader).status_code == 403
     assert client.get(url, headers={**reader, "X-Org-Id": "ORG_B"}).status_code == 404
+    from uuid import uuid4
+    original_id = history["versions"][1]["event_id"]
+    entry = dict(submission_id=str(uuid4()), actor="submitted", data_cutoff="2026-11-28",
+                 observations="Synthetic result with missing scans", deviations="One missing scan",
+                 source="Synthetic report p.3", permission_basis="Synthetic authorized fixture", outcome="inconclusive")
+    receipt_url = f"{url}/{original_id}/results"
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        receipts = list(pool.map(lambda _: client.post(receipt_url, json=entry, headers=headers), range(2)))
+    assert all(r.status_code == 200 for r in receipts)
+    assert len({r.json()["event_id"] for r in receipts}) == 1
+    event = client.get(url, headers=reader).json()["results"][0]
+    assert event["actor"] == "editor1" and event["entity_id"] == original_id
+    assert event["after"]["planned_action"] == fields["inconclusive"] and event["after"]["plan_version"] == 1
+    assert client.post(receipt_url, json=dict(entry, outcome="favorable"), headers=headers).status_code == 409
+    assert client.post(receipt_url, json=entry, headers=reader).status_code == 403
+    assert client.post(receipt_url, json=entry, headers={**headers, "X-Org-Id": "ORG_B"}).status_code == 404
+    assert client.post(f"{url}/unknown/results", json=entry, headers=headers).status_code == 404
