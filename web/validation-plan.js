@@ -62,7 +62,7 @@ function bindValidationPlan(section,projectId,opportunity) {
       if (!list.querySelector(`[data-review-id="${CSS.escape(review.event_id)}"]`)) list.insertAdjacentHTML('afterbegin',resultReviewLine(review));
       article.querySelector('[data-review-state]').textContent='已有复核意见';
       form.reset();
-      form.querySelector('[role=status]').textContent='意见已登记。';
+      form.querySelector('[role=status]').textContent='意见已登记。刷新项目后可登记负责人决定。';
     } catch (error) {form.querySelector('[role=status]').textContent=error.message;}
     finally {button.disabled=false;}
   });
@@ -75,12 +75,13 @@ function bindValidationPlan(section,projectId,opportunity) {
       const latest=data.versions[0]?.after || {};
       const history=data.versions.map(v=>`<details><summary>版本 ${v.after.version} · ${esc(v.actor)} · ${esc(fmtDate(v.ts))}</summary>
         <dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${resultEntry(v,data)}</details>`).join('');
-      host.innerHTML=(history || '<p>本项目尚无冻结的验证方案。</p>')+
+      host.innerHTML=(history || '<p>本项目尚无冻结的验证方案。</p>')+validationDecisionHtml(data)+
         (data.can_edit ? `<form data-plan-editor><h3>${latest.version?'修订验证方案':'拟定首项验证'}</h3>
         ${draft?'<p>方案已更新。下方保留了您的草稿，请展开上方最新版核对后提交。</p>':''}
         ${validationFields.map(([key,label])=>`<label>${label}<textarea required maxlength="3000" name="${key}">${esc((draft || latest)[key] || '')}</textarea></label>`).join('')}
         <label>登记人<input name="actor" required maxlength="120" value="${esc(data.gateway_user || draft?.actor || '')}" ${data.gateway_user?'readonly':''}></label>
         <button class="btn" type="submit">冻结为版本 ${(latest.version || 0)+1}</button><p role="status"></p></form>` : '');
+      bindDecisionEditor(host,data,projectId);
       for (const entry of host.querySelectorAll('[data-result-plan]')) {
         const plan=data.versions.find(v=>v.event_id===entry.dataset.resultPlan);
         let submission=crypto.randomUUID();

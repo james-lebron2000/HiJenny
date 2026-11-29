@@ -68,3 +68,19 @@ def test_freeze_retry_revision_scope_and_history(tmp_path, monkeypatch):
     summary = client.get(url, headers=reader).json()
     assert summary["reviews"][0]["actor"] == "second" and summary["reviews"][0]["after"]["assessment"] == "disagree"
     assert summary["results"][0]["after"]["outcome"] == "inconclusive"
+    decision_url = review_url.replace("/reviews", "/decisions")
+    before = dict(product_profile="Initial target", asset_risk="Unknown", deal_assumptions="License", next_milestone="Readout")
+    after = dict(before, deal_assumptions="Option only", next_milestone="Recover missing scans")
+    decision = dict(actor="recorder", signer="Committee chair", signed_reference="Synthetic signed minutes v1 p.2",
+                    action="verify", reason="Resolve independent disagreement", expected_version=0,
+                    review_ids=[summary["reviews"][0]["event_id"]], previous=before, updated=after)
+    assert client.post(decision_url, json=dict(decision, review_ids=["unknown"]), headers=headers).status_code == 409
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        saved = list(pool.map(lambda _: client.post(decision_url, json=decision, headers=headers), range(2)))
+    assert all(r.status_code == 200 for r in saved) and len({r.json()["event_id"] for r in saved}) == 1
+    assert client.post(decision_url, json=dict(decision, action="terminate"), headers=headers).status_code == 409
+    assert client.post(decision_url, json=dict(decision, expected_version=1), headers=headers).status_code == 409
+    amendment = dict(decision, expected_version=1, previous=after, action="adjust", signed_reference="Minutes v2")
+    assert client.post(decision_url, json=amendment, headers=reader).status_code == 403
+    assert client.post(decision_url, json=amendment, headers=headers).status_code == 200
+    assert [e["after"]["version"] for e in client.get(url, headers=reader).json()["decisions"]] == [2, 1]

@@ -543,6 +543,25 @@ class ValidationReview(BaseModel):
     reasoning: PlanText
 
 
+class DecisionPosition(BaseModel):
+    product_profile: PlanText
+    asset_risk: PlanText
+    deal_assumptions: PlanText
+    next_milestone: PlanText
+
+
+class ValidationDecision(BaseModel):
+    actor: str = Field(min_length=1, max_length=120)
+    signer: PlanText
+    signed_reference: PlanText
+    action: Literal["negotiate", "adjust", "develop", "verify", "terminate"]
+    reason: PlanText
+    expected_version: int = Field(ge=0)
+    review_ids: list[str] = Field(min_length=1)
+    previous: DecisionPosition
+    updated: DecisionPosition
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="HiJenny",
@@ -1206,7 +1225,8 @@ def create_app() -> FastAPI:
             events = store.list_review_events(session, project_id, limit=None, entity_type="validation_plan")
             results = store.list_review_events(session, project_id, limit=None, entity_type="validation_result")
             reviews = store.list_review_events(session, project_id, limit=None, entity_type="validation_review")
-        return {"reviews": reviews, "results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
+            decisions = store.list_review_events(session, project_id, limit=None, entity_type="validation_decision")
+        return {"decisions": sorted(decisions, key=lambda e: e["after"]["version"], reverse=True), "reviews": reviews, "results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
                 "can_edit": not config.REQUIRE_PROJECT_ROLE or request.headers.get("X-Project-Role") == "editor",
                 "gateway_user": gateway_user(request) if config.REQUIRE_REVIEW_ACTOR else None}
 
@@ -1273,6 +1293,35 @@ def create_app() -> FastAPI:
                     return review
             return store.log_review_event(session, project_id, "validation_review", result_id, actor,
                                           "review_result", after=fields)
+
+    @project_api.post("/api/projects/{project_id}/validation-results/{result_id}/decisions")
+    def register_decision(request: Request, project_id: str, result_id: str, payload: ValidationDecision):
+        actor = review_actor(request, payload.actor.strip())
+        if not actor:
+            raise HTTPException(422, "请填写登记人。")
+        fields = payload.model_dump(exclude={"actor", "expected_version"})
+        fields["review_ids"] = sorted(set(payload.review_ids))
+        fields["version"] = payload.expected_version + 1
+        with store.session_scope() as session:
+            session.execute(text("BEGIN IMMEDIATE"))
+            _project_or_404(session, project_id)
+            results = store.list_review_events(session, project_id, limit=None, entity_type="validation_result")
+            if not any(e["event_id"] == result_id for e in results):
+                raise HTTPException(404, "未找到本项目的结果回执。")
+            decisions = store.list_review_events(session, project_id, limit=None, entity_type="validation_decision")
+            for event in decisions:
+                if event["entity_id"] == result_id and event["actor"] == actor and event["after"] == fields:
+                    return event
+            latest = max(decisions, key=lambda e: e["after"]["version"], default=None)
+            if payload.expected_version != (latest["after"]["version"] if latest else 0):
+                raise HTTPException(409, "项目决定已更新，请刷新后核对。")
+            if latest and latest["after"]["updated"] != fields["previous"]:
+                raise HTTPException(409, "变更前判断须与上一版决定一致。")
+            reviews = store.list_review_events(session, project_id, limit=None, entity_type="validation_review")
+            if fields["review_ids"] != sorted(e["event_id"] for e in reviews if e["entity_id"] == result_id):
+                raise HTTPException(409, "请刷新并核对该回执的全部独立复核意见。")
+            return store.log_review_event(session, project_id, "validation_decision", result_id, actor,
+                                          "register_signed_decision", after=fields)
 
     @project_api.get("/api/projects/{project_id}/screening-snapshot")
     def screening_snapshot(project_id: str):
