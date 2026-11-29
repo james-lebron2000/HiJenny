@@ -10,6 +10,49 @@ function registryAliasesHtml(groups) {
     lines.map(line=>'<li>'+esc(line)+'</li>').join('')+'</ul></details>' : '';
 }
 
+function bindEligibility(panel, trialId) {
+  let loaded=false;
+  const body=panel.querySelector('[data-eligibility-body]');
+  const status=panel.querySelector('[role=status]');
+  panel.ontoggle=async()=>{
+    if (!panel.open || loaded) return;
+    loaded=true;
+    status.textContent='正在读取当前登记版本…';
+    try {
+      const response=await api('/api/research/search',jsonOptions('POST',{source:'trials',query:trialId}));
+      const record=response.items.find(item=>item.id===trialId);
+      const criteria=record?.comparison?.['入排标准原文'];
+      if (!criteria) {
+        status.textContent=record?'当前登记未提供入排标准。':'此编号未返回登记记录。';
+        return;
+      }
+      status.textContent='';
+      const date=record.date || '未披露';
+      body.innerHTML=`<p>登记更新 · ${esc(date)} · <a href="${esc(sourceLink({id:trialId}))}" target="_blank" rel="noopener noreferrer">打开原登记</a></p>
+        <label>入排标准原文（可选中一段引用）<textarea readonly rows="12"></textarea></label>
+        <label>引用到<select><option value="rationale">提名理由</option><option value="counterargument">最强反对理由</option></select></label>
+        <button type="button">引用所选原文</button>`;
+      const source=body.querySelector('textarea');
+      source.value=criteria;
+      body.querySelector('button').onclick=()=>{
+        const excerpt=source.value.slice(source.selectionStart,source.selectionEnd).trim();
+        if (!excerpt) {status.textContent='请先在原文中选中要引用的段落。';return;}
+        const form=panel.closest('article').querySelector('form[data-candidate]');
+        const field=form.elements[body.querySelector('select').value];
+        const citation=trialId+' · 登记更新 '+date+' · 入排标准原文：'+excerpt;
+        const value=[field.value,citation].filter(Boolean).join('\n');
+        if (value.length>field.maxLength) {status.textContent='引用将超过字段长度，请缩短所选段落。';return;}
+        field.value=value;
+        form.closest('details').open=true;
+        status.textContent='原文及登记出处已加入提名草稿。';
+      };
+    } catch (error) {
+      loaded=false;
+      status.textContent='读取失败，可收起后重试。'+error.message;
+    }
+  };
+}
+
 function registryResultLabel(value) {
   return value===true ? '已公布登记结果' : value===false ? '尚无登记结果' : '结果状态未采集';
 }
@@ -336,6 +379,7 @@ function renderDiscovery() {
       <p>登记适应症 · ${esc(r.conditions?.join(' / ') || '未披露')}</p>
       <p>登记干预 · ${esc(r.interventions.join(' / ') || '未披露')}</p>
       ${registryAliasesHtml(r.intervention_aliases)}
+      <details data-eligibility="${esc(r.id)}"><summary>核对当前登记的入排标准</summary><div data-eligibility-body></div><p role="status"></p></details>
       <p>${registryResultLabel(r.has_results)}${r.results_posted?' · 首次公布 '+esc(r.results_posted):''}</p>
       ${r.has_results===true ? `<a href="${esc(sourceLink({id:r.id,postedResult:true}))}" target="_blank" rel="noopener noreferrer">核对登记结果原文</a>
       <button type="button" class="btn" data-load-results="${esc(r.id)}">查看公布终点与安全性</button><section class="trial-posted" aria-live="polite"></section>` : ''}
@@ -348,6 +392,7 @@ function renderDiscovery() {
       <button type="submit" class="btn">建立或打开尽调项目</button></form></details></article>`).join('') ||
       '<p>没有匹配记录。可放宽阶段或申办方筛选。</p>'}
       ${snapshot.cursor?'<button type="button" class="btn" id="screen-next">继续取下一页并保存新版</button>':''}`;
+    for (const panel of results.querySelectorAll('[data-eligibility]')) bindEligibility(panel,panel.dataset.eligibility);
     bindTrialResultButtons(results);
     bindDrugDisclosures(results);
     $('#screen-export',root).onclick=()=>downloadOpportunityReport(snapshot,baseline,changes);
