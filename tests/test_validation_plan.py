@@ -55,3 +55,16 @@ def test_freeze_retry_revision_scope_and_history(tmp_path, monkeypatch):
     assert client.post(receipt_url, json=entry, headers=reader).status_code == 403
     assert client.post(receipt_url, json=entry, headers={**headers, "X-Org-Id": "ORG_B"}).status_code == 404
     assert client.post(f"{url}/unknown/results", json=entry, headers=headers).status_code == 404
+    review_url = "/api/projects/" + project["project_id"] + "/validation-results/" + event["event_id"] + "/reviews"
+    opinion = dict(actor="other", assessment="disagree", reference="Authorized source p.4", reasoning="Denominator changed")
+    assert client.post(review_url, json=opinion, headers=headers).status_code == 403
+    reviewer = {**headers, "X-User-Id": "second"}
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        opinions = list(pool.map(lambda _: client.post(review_url, json=opinion, headers=reviewer), range(2)))
+    assert all(r.status_code == 200 for r in opinions)
+    assert len({r.json()["event_id"] for r in opinions}) == 1
+    assert client.post(review_url, json=opinion, headers={**reviewer, "X-Project-Role": "reader"}).status_code == 403
+    assert client.post(review_url, json=opinion, headers={**reviewer, "X-Org-Id": "ORG_B"}).status_code == 404
+    summary = client.get(url, headers=reader).json()
+    assert summary["reviews"][0]["actor"] == "second" and summary["reviews"][0]["after"]["assessment"] == "disagree"
+    assert summary["results"][0]["after"]["outcome"] == "inconclusive"

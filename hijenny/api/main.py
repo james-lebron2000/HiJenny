@@ -536,6 +536,13 @@ class ValidationResult(BaseModel):
     outcome: Literal["favorable", "unfavorable", "inconclusive"]
 
 
+class ValidationReview(BaseModel):
+    actor: str = Field(min_length=1, max_length=120)
+    assessment: Literal["agree", "disagree", "insufficient"]
+    reference: PlanText
+    reasoning: PlanText
+
+
 def create_app() -> FastAPI:
     app = FastAPI(
         title="HiJenny",
@@ -1198,7 +1205,8 @@ def create_app() -> FastAPI:
             _project_or_404(session, project_id)
             events = store.list_review_events(session, project_id, limit=None, entity_type="validation_plan")
             results = store.list_review_events(session, project_id, limit=None, entity_type="validation_result")
-        return {"results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
+            reviews = store.list_review_events(session, project_id, limit=None, entity_type="validation_review")
+        return {"reviews": reviews, "results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
                 "can_edit": not config.REQUIRE_PROJECT_ROLE or request.headers.get("X-Project-Role") == "editor",
                 "gateway_user": gateway_user(request) if config.REQUIRE_REVIEW_ACTOR else None}
 
@@ -1244,6 +1252,27 @@ def create_app() -> FastAPI:
                     raise HTTPException(409, "此回执编号已有其他内容，请核对已登记结果。")
             return store.log_review_event(session, project_id, "validation_result", plan_id, actor,
                                           "record_result", after=fields)
+
+    @project_api.post("/api/projects/{project_id}/validation-results/{result_id}/reviews")
+    def review_validation_result(request: Request, project_id: str, result_id: str, payload: ValidationReview):
+        actor = review_actor(request, payload.actor.strip())
+        if not actor:
+            raise HTTPException(422, "请填写复核人。")
+        fields = payload.model_dump(exclude={"actor"})
+        with store.session_scope() as session:
+            session.execute(text("BEGIN IMMEDIATE"))
+            _project_or_404(session, project_id)
+            results = store.list_review_events(session, project_id, limit=None, entity_type="validation_result")
+            result = next((r for r in results if r["event_id"] == result_id), None)
+            if result is None:
+                raise HTTPException(404, "未找到本项目的验证结果回执。")
+            if actor.casefold() == result["actor"].strip().casefold():
+                raise HTTPException(403, "请由结果登记人以外的人员复核。")
+            for review in store.list_review_events(session, project_id, limit=None, entity_type="validation_review"):
+                if review["entity_id"] == result_id and review["actor"] == actor and review["after"] == fields:
+                    return review
+            return store.log_review_event(session, project_id, "validation_review", result_id, actor,
+                                          "review_result", after=fields)
 
     @project_api.get("/api/projects/{project_id}/screening-snapshot")
     def screening_snapshot(project_id: str):
