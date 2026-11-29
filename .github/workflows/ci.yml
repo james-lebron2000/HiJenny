@@ -31,3 +31,16 @@ jobs:
       - name: Smoke-test CLI pipeline
         run: |
           python -m hijenny.cli demo --package /tmp/sample_package --name "CI smoke"
+
+  bd-journey:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - run: pip install -e ".[demo]"
+      - run: python -m playwright install --with-deps chromium
+      - name: Verify the BD journey in independent browser contexts
+        run: python tools/verify_bd_journey.py

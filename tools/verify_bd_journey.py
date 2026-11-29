@@ -1,0 +1,131 @@
+"""Replay the BD pilot in an isolated database with synthetic registry records."""
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from contextlib import contextmanager
+from pathlib import Path
+from urllib.error import URLError
+from urllib.request import urlopen
+
+from playwright.sync_api import expect, sync_playwright
+
+
+@contextmanager
+def pilot_server():
+    with tempfile.TemporaryDirectory() as folder, socket.socket() as listener:
+        listener.bind(("127.0.0.1", 0))
+        listener.listen()
+        url = f"http://127.0.0.1:{listener.getsockname()[1]}"
+        # Pass only the environment needed for the test runtime. Production project,
+        # model and database settings must never flow into this synthetic server.
+        env = {key: os.environ[key] for key in ("PATH", "HOME", "LANG") if key in os.environ}
+        env["HIJENNY_DATA_DIR"] = folder
+        with subprocess.Popen(
+            [sys.executable, "-m", "uvicorn", "hijenny.api.main:app", "--fd", str(listener.fileno()),
+             "--log-level", "warning"], pass_fds=(listener.fileno(),), env=env,
+            cwd=Path(__file__).resolve().parents[1],
+        ) as server:
+            try:
+                deadline = time.monotonic() + 20
+                while time.monotonic() < deadline and server.poll() is None:
+                    try:
+                        with urlopen(url + "/api/health", timeout=1):
+                            break
+                    except (URLError, TimeoutError):
+                        time.sleep(0.1)
+                else:
+                    raise RuntimeError("Isolated HiJenny server did not start")
+                yield url
+            finally:
+                server.terminate()
+
+
+def replay(url, browser):
+    bd = browser.new_context().new_page()
+    clinical = browser.new_context().new_page()
+    created = bd.request.post(url + "/api/projects", data={"name": "Synthetic BD team"})
+    assert created.ok
+    project = created.json()["project"]["project_id"]
+    record = {"id": "NCT00000001", "title": "Synthetic study", "phases": ["PHASE2"],
+              "conditions": ["test"], "interventions": ["Synthetic asset"], "status": "COMPLETED"}
+    bd.route("**/api/discovery/screen", lambda route: route.fulfill(json={
+        "items": [record], "retrieved": "2026-11-30T00:00:00Z", "total": 21, "cursor": "next-page"}))
+    bd.goto(url + "/#/discovery")
+    bd.locator("[name=condition]").fill("test")
+    bd.locator("#screen-form button[type=submit]").click()
+    bd.get_by_text("项目成员共享的候选集").click()
+    bd.locator("#review-project").select_option(project)
+    bd.locator("#share-set").click()
+    shared = bd.get_by_text("打开项目候选集", exact=True)
+    expect(shared).to_be_visible()
+    clinical.goto(url + "/" + shared.get_attribute("href"))
+    expect(clinical.locator("#screen-status")).to_contain_text("已打开项目共享版本")
+    expect(clinical.locator("#screen-next")).to_be_visible()
+
+    clinical.get_by_text("将候选资产转入尽调").click()
+    nomination = clinical.locator("form[data-candidate]")
+    for key in ("asset", "rationale", "counterargument", "decision_evidence", "rights_needed", "rights_unknown"):
+        nomination.locator(f"[name={key}]").fill("Synthetic " + key)
+    nomination.locator("button[type=submit]").click()
+    expect(clinical.get_by_text("机会来源与入选理由")).to_be_visible()
+    project_url = clinical.url
+
+    clinical.locator("#validation-plan summary").first.click()
+    plan = clinical.locator("[data-plan-editor]")
+    fill_textareas(plan)
+    plan.locator("[name=actor]").fill("Clinical lead")
+    plan.locator("button[type=submit]").click()
+    clinical.get_by_text("版本 1 · Clinical lead", exact=False).click()
+    clinical.get_by_text("登记本版观察结果").click()
+    result = clinical.locator("[data-result-plan]")
+    fill_textareas(result)
+    result.locator("[name=actor]").fill("Clinical lead")
+    result.locator("[name=data_cutoff]").fill("2026-11-28")
+    result.locator("[name=outcome]").select_option("inconclusive")
+    result.locator("button[type=submit]").click()
+    expect(clinical.locator("[data-result-list]")).to_contain_text("待独立复核")
+
+    bd.goto(project_url)
+    bd.locator("#validation-plan summary").first.click()
+    bd.get_by_text("版本 1 · Clinical lead", exact=False).click()
+    bd.get_by_text("登记独立复核意见").click()
+    review = bd.locator("[data-review-result]")
+    review.locator("[name=assessment]").select_option("insufficient")
+    review.locator("[name=reference]").fill("Synthetic source p.4")
+    review.locator("[name=reasoning]").fill("Synthetic missing denominator")
+    review.locator("[name=actor]").fill("Independent reviewer")
+    review.locator("button[type=submit]").click()
+    expect(bd.locator("[data-review-list]")).to_contain_text("依据不足")
+
+    clinical.reload()
+    clinical.locator("#decision-next [data-next=decision]").click()
+    decision = clinical.locator("[data-decision-editor]")
+    decision.locator("[name=action]").select_option("verify")
+    for field in decision.locator("input,textarea").all():
+        field.fill("Synthetic " + field.get_attribute("name"))
+    decision.locator("button[type=submit]").click()
+    clinical.get_by_text("决定 v1 · 补充验证", exact=False).click()
+    with clinical.expect_download() as download:
+        clinical.get_by_text("下载本版内部评审记录").click()
+    report = download.value.path().read_text(encoding="utf-8")
+    for section in ("冻结方案 v1", "Synthetic missing denominator", "Synthetic signed_reference",
+                    "决定后：Synthetic after_next_milestone"):
+        assert section in report, section
+
+
+def fill_textareas(form):
+    for field in form.locator("textarea").all():
+        field.fill("Synthetic " + field.get_attribute("name"))
+
+
+if __name__ == "__main__":
+    with pilot_server() as base, sync_playwright() as playwright:
+        browser = playwright.chromium.launch(channel=os.getenv("HIJENNY_TEST_BROWSER") or None)
+        try:
+            replay(base, browser)
+        finally:
+            browser.close()
+    print("PASS: shared candidate, nomination, frozen plan, result, review, decision and downloaded report")

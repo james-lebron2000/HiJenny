@@ -121,3 +121,15 @@ clinical or commercial validation.
   conservative and not directly comparable to a full-annotation benchmark.
 * No live LLM provider was exercised in this environment; the adapter is covered
   by mocked-transport tests and degrades to rules when no key is configured.
+
+### BD Agent browser acceptance
+
+From the repository root on Linux or macOS, install the demo dependencies and run:
+
+```sh
+python -m pip install -e '.[demo]'
+python -m playwright install chromium
+python tools/verify_bd_journey.py
+```
+
+The test starts a temporary API instance with an isolated database and replays a synthetic registry response. Two browser contexts share the screening snapshot, nominate an asset, freeze a plan, record an inconclusive result, register an independent assessment, record a decision and verify the downloaded report. The CI job is named `bd-journey`. For an installed Google Chrome browser set `HIJENNY_TEST_BROWSER=chrome`. Real source availability, authenticated reviewer identity and customer decision impact need separate acceptance evidence.

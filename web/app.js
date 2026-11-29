@@ -200,7 +200,7 @@ function hashParams() {
 }
 
 function nav(view) {
-  const project = hashParams().get('project') || state.projectId;
+  const project = state.projectId;
   // Leaving a deep-linked document view resets its transient evidence filter.
   state.filters.evidence.document_id = '';
   if (currentView() === view) { renderView(); return; }
@@ -340,11 +340,11 @@ async function renderView() {
   if (state.view === 'brief') { await renderBrief(); return; }
   if (state.view === 'research') { renderResearch(); return; }
   if (state.view === 'projects') { await renderProjects(seq); return; }
-  if (state.view === 'overview') { await renderOverview(seq); return; }
   if (!state.projectId) {
     setView(`<div class="card">${emptyPanel('请先选择项目', '打开一个获授权的项目，查看该项目的资料和报告。', '<button class="btn primary" data-nav="projects">选择项目</button>')}</div>`);
     return;
   }
+  if (state.view === 'overview') { await renderOverview(seq); return; }
   try {
     if (state.view === 'valuation') await renderValuation(seq);
     else if (state.view === 'upload') await renderUpload(seq);
@@ -2178,6 +2178,12 @@ function bindGlobalEvents() {
     projectSelect.addEventListener('change', async () => {
       const value = projectSelect.value;
       selectProject(value || null);
+      const params=hashParams();
+      if (params.has('project')) {
+        if (value) params.set('project',value);
+        else params.delete('project');
+        window.history.replaceState(null,'','#/'+currentView()+'?'+params);
+      }
       if (value) localStorage.setItem('hijenny.project', value);
       state.project = null; state.documents = []; state.evidenceAll = []; state.findings = []; state.questions = [];
       state.previewDocId = null; state.selectedEvidenceId = null; state.outputs = null;
@@ -2200,7 +2206,7 @@ async function init() {
     const requested = hashParams().get('project');
     const validRequested = requested && state.projects.find((p) => p.project_id === requested);
     const valid = state.projects.find((p) => p.project_id === stored);
-    state.projectId = validRequested ? requested : (valid ? stored : (state.projects[0] ? state.projects[0].project_id : null));
+    state.projectId = requested ? (validRequested ? requested : null) : (valid ? stored : (state.projects[0]?.project_id || null));
     if (state.projectId) localStorage.setItem('hijenny.project', state.projectId);
     state.project = null;
   } catch (error) {
@@ -2218,7 +2224,15 @@ async function init() {
   }
   updateTopbar();
   updateSidebarBadges();
-  window.addEventListener('hashchange', () => renderView());
+  window.addEventListener('hashchange', () => {
+    const requested=hashParams().get('project');
+    if (requested && requested!==state.projectId) {
+      // Refresh grants and all project-specific caches for a cross-project deep link.
+      location.reload();
+      return;
+    }
+    renderView();
+  });
   await renderView();
 }
 
