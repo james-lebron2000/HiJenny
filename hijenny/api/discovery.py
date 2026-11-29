@@ -1,4 +1,5 @@
 """Registry-backed opportunity screens and traceable handoff to a diligence project."""
+import asyncio
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 from uuid import UUID
@@ -117,7 +118,12 @@ async def fetch_screen(client, request):
         params["filter.advanced"] = " AND ".join(filters)
     if request.cursor:
         params["pageToken"] = request.cursor
-    response = await client.get(REGISTRY, params=params)
+    for attempt in range(1, 4):
+        response = await client.get(REGISTRY, params=params)
+        # An explicit upstream backoff may outlast this interactive request.
+        if response.status_code not in {502, 503, 504} or "retry-after" in response.headers or attempt == 3:
+            break
+        await asyncio.sleep(attempt)
     response.raise_for_status()
     data = response.json()
     rows = []
@@ -149,7 +155,7 @@ async def fetch_screen(client, request):
             "results_posted": (status.get("resultsFirstPostDateStruct") or {}).get("date", ""),
             "updated": status.get("lastUpdatePostDateStruct", {}).get("date", ""),
         })
-    return {"items": rows, "registry_intervention": registry_intervention, "total": data.get("totalCount") if request.cursor else data["totalCount"], "cursor": data.get("nextPageToken", ""),
+    return {"items": rows, "registry_attempts": attempt, "registry_intervention": registry_intervention, "total": data.get("totalCount") if request.cursor else data["totalCount"], "cursor": data.get("nextPageToken", ""),
             "retrieved": datetime.now(timezone.utc).isoformat()}
 
 

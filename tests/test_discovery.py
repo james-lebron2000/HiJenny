@@ -3,6 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 from uuid import uuid4
 
 import httpx
+import pytest
 
 from hijenny import store
 from hijenny.api.discovery import Criteria, Opportunity, RegistryScreen, fetch_screen, start_project
@@ -39,6 +40,34 @@ def test_filtered_page_preserves_registry_scope_and_continuation():
             {"name": "Drug A", "type": "DRUG", "aliases": ["DA-01"], "arms": [{"label": "Arm A", "type": "EXPERIMENTAL"}]}]
         assert result["items"][0]["interventions"] == ["Drug A", "Placebo"]
     asyncio.run(check())
+
+
+@pytest.mark.parametrize("statuses,headers,expected", [
+    ([502, 504, 200], {}, 3), ([503, 503, 503], {}, 3),
+    ([400], {}, 1), ([429], {}, 1), ([503], {"Retry-After": "60"}, 1),
+])
+def test_registry_recovery_preserves_page_and_stops(statuses, headers, expected, monkeypatch):
+    urls = []
+    delays = []
+    async def sleep(seconds):
+        delays.append(seconds)
+    monkeypatch.setattr(asyncio, "sleep", sleep)
+    def respond(request):
+        urls.append(str(request.url))
+        return httpx.Response(statuses[len(urls)-1], headers=headers,
+                              json={"studies": [], "nextPageToken": "next"})
+    async def check():
+        async with httpx.AsyncClient(transport=httpx.MockTransport(respond)) as client:
+            page = RegistryScreen(criteria=Criteria(condition="example"), cursor="current")
+            if statuses[-1] == 200:
+                result = await fetch_screen(client, page)
+                assert result["registry_attempts"] == expected and result["cursor"] == "next"
+            else:
+                with pytest.raises(httpx.HTTPStatusError):
+                    await fetch_screen(client, page)
+    asyncio.run(check())
+    assert len(urls) == expected and len(set(urls)) == 1 and "pageToken=current" in urls[0]
+    assert delays == list(range(1, expected))
 
 
 def test_concurrent_handoff_reuses_project_and_retains_original_reason(tmp_path, monkeypatch):
