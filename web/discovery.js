@@ -150,6 +150,84 @@ async function checkTrialEvidence(id,read,previous) {
   return {id,receipts,failed,lines,actions,papers,endpointRows,checked:new Date().toISOString()};
 }
 
+function candidateEvidenceReview(row,receipts) {
+  const trial=receipts.trials?.value.items.find(item=>item.id===row.id);
+  const result=receipts.results?.value;
+  const papers=receipts.pubmed?.value;
+  const citation=(label,receipt)=>label+' · '+row.id+' · '+receipt.at;
+  const rationale=[row.title+' · '+row.id];
+  const concerns=[],questions=[];
+  if (trial) rationale.push(citation('复查登记',receipts.trials)+' · '+trial.detail);
+  else concerns.push('本项目尚无匹配该编号的登记复查记录');
+  if (interruptedTrial(row)) {
+    concerns.push('筛选时登记状态 '+row.status+' · '+(row.why_stopped || '中断原因待查'));
+    questions.push('核对中断原因及其与研发资产的关系');
+  }
+  if (result) {
+    const pairs=comparePrimaryEndpoints(result);
+    const discrepancies=pairs.filter(r=>r.finding!=='标题和观察期限文字一致');
+    rationale.push(citation('登记结果',receipts.results)+' · '+result.outcomes.length+' 项终点记录');
+    if (!pairs.length) concerns.push('未取到可配对的主要终点');
+    for (const r of discrepancies.slice(0,3)) {
+      concerns.push([r.finding,r.entry?.measure || r.matches[0]?.title,r.entry?.timeFrame].filter(Boolean).join(' · '));
+    }
+    questions.push(discrepancies.length?'取回原始方案和统计计划，复核主要终点差异':'复核目标人群、治疗组别、效应量和分母');
+  } else {
+    concerns.push('项目尚无该试验的结果明细');
+    questions.push(trial?.has_results?'取回已公布的登记结果并核对主要终点':'核查实际读出的可得性、数据截止和资料授权');
+  }
+  if (papers) {
+    rationale.push(citation('PubMed',receipts.pubmed)+' · 命中 '+papers.total+' 条');
+    if (papers.items.length) rationale.push('取回 PMID '+papers.items.map(p=>p.id).join(', '));
+    for (const paper of papers.items.filter(p=>p.notices?.length)) concerns.push('PMID '+paper.id+' 有出版状态提示');
+  } else concerns.push('本项目尚无按登记号检索的 PubMed 回执');
+  return {rationale:rationale.join('；'),counterargument:[row.id,...concerns,'需独立确认资产身份及目标地区权益'].join('；'),
+    decision_evidence:[row.id,...questions].join('；')};
+}
+
+function sharedComparisonPicker(rows) {
+  if (rows.length<2) return '';
+  const options=rows.map((r,i)=>`<option value="${i}">${esc(r.id)} · ${esc(r.title)}</option>`).join('');
+  return `<details class="card" data-shared-compare><summary>用项目已取回的证据比较两项候选试验</summary>
+    <label>候选一<select>${options}</select></label><label>候选二<select>${options}</select></label>
+    <button type="button">比较项目证据</button><div aria-live="polite"></div></details>`;
+}
+
+function bindSharedComparison(panel,snapshot,project) {
+  if (!panel) return;
+  const [left,right]=panel.querySelectorAll('select');
+  right.selectedIndex=1;
+  const body=panel.querySelector('div'),button=panel.querySelector('button');
+  let generation=0;
+  left.onchange=right.onchange=()=>{generation++;body.replaceChildren();button.disabled=false;};
+  button.onclick=async()=>{
+    if (left.value===right.value) {body.textContent='请选择两项不同试验。';return;}
+    const version=++generation;
+    const indices=[left.value,right.value];
+    body.textContent='正在读取两个候选的项目回执…';button.disabled=true;
+    const reads=await Promise.allSettled(indices.map(i=>api('/api/projects/'+encodeURIComponent(project)+'/candidate-sets/'+
+      encodeURIComponent(snapshot.id)+'/trial-checks/'+encodeURIComponent(snapshot.items[i].id))));
+    if (version!==generation || !body.isConnected) return;
+    button.disabled=false;
+    const drafts=reads.map((response,i)=>response.status==='fulfilled'?candidateEvidenceReview(snapshot.items[indices[i]],response.value):null);
+    const header=indices.map(i=>{
+      const row=snapshot.items[i];
+      const link='#/discovery?'+new URLSearchParams({reviewProject:project,snapshot:snapshot.id,check:row.id});
+      return `<th><a href="${esc(link)}">${esc(row.id)}</a> · ${esc(row.title)}</th>`;
+    }).join('');
+    const rows=[['rationale','支持继续核查的证据'],['counterargument','反对理由与未知项'],['decision_evidence','下一项待核问题']];
+    body.innerHTML=`<div class="comparison-scroll"><table><thead><tr><th>评审项</th>${header}</tr></thead><tbody>`+
+      rows.map(([key,label])=>`<tr><th>${label}</th>${drafts.map(d=>'<td>'+esc(d?d[key]:'项目回执读取失败，请重试')+'</td>').join('')}</tr>`).join('')+
+      '</tbody></table></div>'+indices.map((idx,i)=>drafts[i]?`<button type="button" data-compare-adopt="${i}">将 ${esc(snapshot.items[idx].id)} 对照结果填入提名空白项</button>`:'').join('');
+    for (const adopt of body.querySelectorAll('[data-compare-adopt]')) adopt.onclick=()=>{
+      const i=Number(adopt.dataset.compareAdopt);
+      const form=panel.parentElement.querySelector(`form[data-candidate="${indices[i]}"]`);
+      for (const [key,value] of Object.entries(drafts[i])) if (!form.elements[key].value.trim() && value.length<=form.elements[key].maxLength) form.elements[key].value=value;
+      form.closest('details').open=true;form.elements.asset.focus();
+    };
+  };
+}
+
 function bindSharedTrialCheck(panel,project,snapshotId) {
   const id=panel.dataset.sharedCheck;
   const url='/api/projects/'+encodeURIComponent(project)+'/candidate-sets/'+encodeURIComponent(snapshotId)+'/trial-checks/'+encodeURIComponent(id);
@@ -981,6 +1059,7 @@ function renderDiscovery() {
         ${(change.fields || []).map(f=>`<p>${esc(f.label)}：${esc(f.previous || '未披露')} → ${esc(f.current || '未披露')}</p>`).join('')}</details>`).join('') : '<p>两次取回的候选记录和登记字段一致。</p>'}</section>` : ''}
       ${drugGroupSummary(snapshot.items,snapshot.created)}
       ${screeningComparison(snapshot.items)}
+      ${sharedOriginal?.id===snapshot.id?sharedComparisonPicker(snapshot.items):''}
       ${snapshot.items.map((r,i)=>`<article class="card"><h3><a href="${esc(sourceLink(r))}" target="_blank" rel="noopener noreferrer">${esc(r.title)}</a></h3>
       <p>${esc([r.id,r.sponsor,r.phases.join(' / '),r.status].filter(Boolean).join(' · '))}</p>
       <p>研究中心所在国家或地区 · ${esc(r.countries?.join(' / ') || (r.countries?'登记未提供':'旧版快照未采集'))}</p>
@@ -1015,6 +1094,7 @@ function renderDiscovery() {
       bindRightsLookup(candidate);
     }
     for (const button of results.querySelectorAll('[data-check-trial]')) bindTrialCheck(button,snapshot.id,sharedProject);
+    bindSharedComparison(results.querySelector('[data-shared-compare]'),snapshot,sharedProject);
     for (const panel of results.querySelectorAll('[data-shared-check]')) bindSharedTrialCheck(panel,sharedProject,snapshot.id);
     for (const panel of results.querySelectorAll('[data-trial-papers]')) bindTrialPublications(panel);
     for (const panel of results.querySelectorAll('[data-eligibility]')) bindEligibility(panel,panel.dataset.eligibility);

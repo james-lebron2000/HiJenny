@@ -55,7 +55,8 @@ def replay(url, browser):
                   {"name": "Synthetic asset", "type": "DRUG", "arms": [{"label": "A", "type": "EXPERIMENTAL"}]},
                   {"name": "Comparator", "type": "DRUG", "arms": [{"label": "B", "type": "ACTIVE_COMPARATOR"}]}], "status": "COMPLETED"}
     bd.route("**/api/discovery/screen", lambda route: route.fulfill(json={
-        "items": [record], "retrieved": "2026-11-30T00:00:00Z", "total": 21, "cursor": "next-page"}))
+        "items": [record, {**record, "id": "NCT00000003", "title": "Synthetic discontinued study",
+                           "has_results": False, "status": "TERMINATED", "why_stopped": "Funding ended"}], "retrieved": "2026-11-30T00:00:00Z", "total": 21, "cursor": "next-page"}))
     bd.goto(url + "/#/home")
     buyer_description = "考虑溃疡性结肠炎或克罗恩病，希望取得中国权益"
     bd.locator("#home-buyer-intent textarea").fill(buyer_description)
@@ -83,12 +84,12 @@ def replay(url, browser):
     expect(clinical.locator("#screen-status")).to_contain_text("已打开项目共享版本")
     expect(clinical.locator("#screen-next")).to_be_visible()
 
-    shared_check = clinical.locator("[data-shared-check]")
+    shared_check = clinical.locator("[data-shared-check]").first
     shared_check.locator("summary").click()
     expect(shared_check).to_contain_text("尚无该试验的项目核查记录")
     expect(shared_check.get_by_role("button", name="执行并保存尚缺的来源核查")).to_be_visible()
-    clinical.get_by_text("将候选资产转入尽调").click()
-    nomination = clinical.locator("form[data-candidate]")
+    clinical.get_by_text("将候选资产转入尽调").first.click()
+    nomination = clinical.locator("form[data-candidate]").first
     expect(nomination.locator("[name=rights_needed]")).to_have_value(buyer_rights)
     picker = nomination.locator("[data-registry-drug]")
     expect(picker).to_contain_text("Comparator · 阳性对照组（B）")
@@ -102,6 +103,14 @@ def replay(url, browser):
     shared_receipts = {"trials": {"at": "2026-11-30T00:01:00Z", "value": {"items": [{
         "id": record["id"], "date": "2026-11-28", "has_results": False, "detail": "Synthetic archived status"}]}}}
     clinical.route("**/trial-checks/NCT00000001", lambda route: route.fulfill(json=shared_receipts))
+    compare = clinical.locator("[data-shared-compare]")
+    compare.locator("summary").click()
+    compare.get_by_role("button", name="比较项目证据").click()
+    expect(compare.locator("tbody tr").first.locator("td").first).to_contain_text("Synthetic archived status")
+    expect(compare.locator("tbody tr").nth(1).locator("td").nth(1)).to_contain_text("Funding ended")
+    compare.locator('[data-compare-adopt="1"]').click()
+    assert "中断原因" in clinical.locator('form[data-candidate="1"] [name=decision_evidence]').input_value()
+    expect(nomination.locator("[name=rationale]")).to_have_value(citation)
     shared_check.locator("summary").click()
     shared_check.locator("summary").click()
     cite_shared = shared_check.locator("[data-cite-shared]")
@@ -159,8 +168,8 @@ def replay(url, browser):
             items = [{"id": "12345", "title": "Synthetic related study", "registered_trials": ["NCT00000002"]}]
         route.fulfill(json={"items": items, "total": len(items)})
     clinical.route("**/api/research/search", evidence_search)
-    clinical.locator("[data-check-trial]").click()
-    check = clinical.locator("[data-check-trial] + div")
+    clinical.locator("[data-check-trial]").first.click()
+    check = clinical.locator("[data-check-trial] + div").first
     expect(check).to_contain_text("PubMed 读取失败")
     expect(check).to_contain_text("登记结果 · 1 项终点记录")
     received = check.get_by_text("试验登记取回于", exact=False).inner_text()
@@ -169,12 +178,12 @@ def replay(url, browser):
     resumed = clinical.context.new_page()
     resumed.route("**/api/research/search", evidence_search)
     resumed.goto(clinical.url)
-    resumed_check = resumed.locator("[data-check-trial] + div")
+    resumed_check = resumed.locator("[data-check-trial] + div").first
     resumed_check.locator("[data-resume-check]").click()
     expect(resumed_check).to_contain_text("PubMed 命中 0 条")
     expect(resumed_check).to_contain_text(received)
     resumed.reload()
-    expect(resumed.locator("[data-check-trial]")).to_be_visible()
+    expect(resumed.locator("[data-check-trial]").first).to_be_visible()
     expect(resumed.locator("[data-resume-check]")).to_have_count(0)
     resumed.close()
     assert source_calls.count("trials") == 1 and source_calls.count("pubmed") == 2
@@ -200,7 +209,7 @@ def replay(url, browser):
     project_url = clinical.url
     shared_receipts["pubmed"] = {"at": "2026-11-30T01:00:00Z", "value": {"items": [], "total": 0}}
     clinical.get_by_role("link", name="打开提名引用的项目核查记录").click()
-    expect(clinical.locator("[data-shared-check]")).to_contain_text("PubMed 命中 0 条")
+    expect(clinical.locator("[data-shared-check]").first).to_contain_text("PubMed 命中 0 条")
     clinical.goto(project_url)
     expect(clinical.get_by_text("机会来源与入选理由")).to_be_visible()
     from urllib.parse import parse_qs, urlsplit
