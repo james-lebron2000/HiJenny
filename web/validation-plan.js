@@ -13,6 +13,12 @@ const resultFields=[['observations','观察结果、分析分母与判定依据'
   ['permission_basis','本项目获准使用资料的依据'],['deviations','方案偏差与缺失情况']];
 
 const reviewAssessments={agree:'同意初判',disagree:'对初判有异议',insufficient:'依据不足'};
+function sellerReplyCitation(reply) {
+  const r=reply.after;
+  return [reply.entity_id,'答复 v'+r.revision,reply.event_id,reply.ts,reply.actor,
+    r.document_id,r.filename,r.locator,r.note].join(' · ');
+}
+
 function resultReviewLine(review) {
   return `<p data-review-id="${esc(review.event_id)}"><strong>${reviewAssessments[review.after.assessment]}</strong> · ${esc(review.actor)} · ${esc(fmtDate(review.ts))}<br>
     核对凭据 · ${esc(review.after.reference)}<br>复核理由 · ${esc(review.after.reasoning)}</p>`;
@@ -167,9 +173,12 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       state=data;
       const latest=data.versions[0]?.after || {};
       const history=data.versions.map(v=>`<details data-plan-version="${esc(v.event_id)}"><summary>版本 ${v.after.version} · ${esc(v.actor)} · ${esc(fmtDate(v.ts))}</summary>
-        <dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${resultEntry(v,data)}</details>`).join('');
+        <dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${v.after.seller_reply?`<p>引用卖方答复 · ${esc(sellerReplyCitation(v.after.seller_reply))}</p>`:''}${resultEntry(v,data)}</details>`).join('');
       host.innerHTML=(history || '<p>本项目尚无冻结的验证方案。</p>')+validationDecisionHtml(data)+
         (data.can_edit ? `<form data-plan-editor><h3>${latest.version?'修订验证方案':'拟定首项验证'}</h3>
+        ${data.seller_replies?.length ? `<label>引用本项目卖方答复（可选）<select name="reply_id"><option value="">不引用</option>
+          ${data.seller_replies.map(reply=>`<option value="${esc(reply.event_id)}" ${(draft ? draft.reply_id : latest.seller_reply?.event_id)===reply.event_id?'selected':''}>${esc(reply.after.filename)} · ${esc(reply.after.locator)} · v${esc(reply.after.revision)} · ${esc(reply.event_id)}</option>`).join('')}</select></label>
+          <p data-reply-preview></p>` : ''}
         ${nominationResources(opportunity?.nomination)}
         ${milestoneEditor(projectPhase || opportunity?.phase)}
         ${draft?'<p>方案已更新。下方保留了您的草稿，请展开上方最新版核对后提交。</p>':''}
@@ -205,6 +214,14 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       if (!form) return;
       if (!draft && !latest.version && opportunity?.nomination) {
         form.elements.materials.value=opportunity.nomination.decision_evidence || '';
+      }
+      const replyPicker=form.elements.reply_id;
+      if (replyPicker) {
+        replyPicker.onchange=()=>{
+          const reply=data.seller_replies.find(event=>event.event_id===replyPicker.value);
+          form.querySelector('[data-reply-preview]').textContent=reply?sellerReplyCitation(reply):'';
+        };
+        replyPicker.onchange();
       }
       const stage=form.querySelector('[data-milestone]');
       const apply=form.querySelector('[data-apply-milestone]');

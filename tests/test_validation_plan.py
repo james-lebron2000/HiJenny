@@ -84,3 +84,31 @@ def test_freeze_retry_revision_scope_and_history(tmp_path, monkeypatch):
     assert client.post(decision_url, json=amendment, headers=reader).status_code == 403
     assert client.post(decision_url, json=amendment, headers=headers).status_code == 200
     assert [e["after"]["version"] for e in client.get(url, headers=reader).json()["decisions"]] == [2, 1]
+
+
+def test_plan_freezes_exact_project_reply_and_rejects_other_sources(tmp_path):
+    store.configure(tmp_path / "reply-plan.db")
+    store.init_db()
+    with store.session_scope() as session:
+        project = store.create_project(session, "Buyer")["project_id"]
+        other = store.create_project(session, "Other")["project_id"]
+        def add(pid, action, revision):
+            return store.log_review_event(session, pid, "bd_followup", "q1", "BD", action,
+                                          after={"revision": revision, "document_id": "doc", "filename": "report",
+                                                 "locator": f"p.{revision}", "note": "source summary"})
+        original = add(project, "reply", 1)
+        later = add(project, "reply", 2)
+        foreign = add(other, "reply", 1)
+        request = add(project, "request", 3)
+    client = TestClient(create_app())
+    url = f"/api/projects/{project}/validation-plans"
+    fields = dict(expected_version=0, actor="editor", question="Q", materials="M", owner="Clinical", criteria="C",
+                  cost="100", deadline="week", favorable="advance", unfavorable="stop", inconclusive="assess")
+    for bad in (foreign, request):
+        assert client.post(url, json={**fields, "reply_id": bad["event_id"]}).status_code == 422
+    response = client.post(url, json={**fields, "reply_id": original["event_id"]})
+    assert response.status_code == 200
+    history = client.get(url).json()
+    assert {r["event_id"] for r in history["seller_replies"]} == {original["event_id"], later["event_id"]}
+    cited = history["versions"][0]["after"]["seller_reply"]
+    assert cited["event_id"] == original["event_id"] and cited["after"]["locator"] == "p.1"

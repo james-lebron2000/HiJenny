@@ -19,6 +19,7 @@ function decisionReport(data, projectId, decision) {
     '负责人决定 v'+d.version+' · '+decisionActions[d.action],record(decision),
     '签署负责人：'+d.signer,'签署凭据位置：'+d.signed_reference,'决定理由：'+d.reason,
     '', '冻结方案 v'+plan.after.version,record(plan),...fields(validationFields,plan.after),
+    ...(plan.after.seller_reply ? ['引用卖方答复：'+sellerReplyCitation(plan.after.seller_reply)] : []),
     '', '验证结果',record(result),'资料截止：'+r.data_cutoff,...fields(resultFields,r),
     '结果初判：'+validationOutcomes[r.outcome],'预定行动：'+r.planned_action,
     '', '签决时引用的复核意见',
