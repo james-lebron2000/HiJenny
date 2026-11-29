@@ -957,12 +957,13 @@ function renderDiscovery() {
     .map(k=>JSON.parse(localStorage.getItem(k))).sort((a,b)=>b.created.localeCompare(a.created));
   const requested = hashParams().get('snapshot');
   const sharedProject=hashParams().get('reviewProject');
+  const decisionProject=hashParams().get('decisionProject'),decisionId=hashParams().get('decision');
   const trigger=hashParams().get('event');
   const buyerStart=hashParams().get('start')==='buyer';
   let startingOrigin=null;
   const snapshots = history();
   let sharedOriginal=null;
-  let snapshot = sharedProject ? null : requested ? snapshots.find(row => row.id === requested) : (trigger || buyerStart) ? null : snapshots[0];
+  let snapshot = sharedProject || decisionProject ? null : requested ? snapshots.find(row => row.id === requested) : (trigger || buyerStart) ? null : snapshots[0];
   setView(`<section class="research-home" id="opportunities"><h1>筛选候选资产与潜在伙伴</h1>
     <details class="card"><summary>从一句话拟定检索条件</summary>
       <label>想寻找怎样的资产？<textarea id="screen-intent" maxlength="2000" placeholder="例如：想找奥希替尼治疗后伴脑转移的 EGFR 突变非小细胞肺癌资产，了解中国权益。"></textarea></label>
@@ -1285,14 +1286,14 @@ function renderDiscovery() {
       Object.assign(nomination,comparison);
     }
     const screened_set={created:snapshot.created,total:snapshot.total,pages:snapshot.pages,
-      more_available:Boolean(snapshot.cursor),items:snapshot.items};
+      more_available:Boolean(snapshot.cursor || snapshot.more_available),items:snapshot.items};
     if (snapshot.buyer_rights) screened_set.buyer_rights=snapshot.buyer_rights;
     const values={screened_set,asset:formData.get('asset'),rationale:formData.get('rationale'),nomination};
     lock(true);
     try {
       const res=await api('/api/discovery/projects',jsonOptions('POST',{...values,snapshot_id:snapshot.id,screening_origin:snapshot.screening_origin,
         criteria:snapshot.criteria,registry_intervention:snapshot.registry_intervention ?? snapshot.criteria.intervention,nct:entry.id,trial_title:entry.title,has_results:entry.has_results ?? null,results_posted:entry.results_posted || '',countries:entry.countries || [],intervention_aliases:entry.intervention_aliases || [],sponsor:entry.sponsor,
-        phase:entry.phases.join(' / '),updated:entry.updated,retrieved:entry.retrieved}));
+        phase:entry.phases.join(' / '),updated:entry.updated,retrieved:entry.retrieved || snapshot.created}));
       if (!root.isConnected) return;
       window.history.pushState(null,'','#/overview?project='+encodeURIComponent(res.project.project_id));
       location.reload();
@@ -1314,7 +1315,22 @@ function renderDiscovery() {
     }).catch(err=>{if (root.isConnected) status.textContent=err.message;})
       .finally(()=>{if (root.isConnected) lock(false);});
   }
-  if (sharedProject && requested) {
+  if (decisionProject && decisionId) {
+    lock(true);status.textContent='正在核对签决与提名时的快照…';
+    api('/api/projects/'+encodeURIComponent(decisionProject)+'/decisions/'+encodeURIComponent(decisionId)+'/alternative').then(data=>{
+      if (!root.isConnected) return;
+      snapshot=data.snapshot;paint();
+      const index=snapshot.items.findIndex(row=>row.id===data.nct);
+      const candidate=results.querySelector(`form[data-candidate="${index}"]`);
+      candidate.elements.asset.value=data.asset;
+      candidate.elements.rationale.value='来源项目 '+decisionProject+' · 决定 v'+data.version+' · '+data.decision_id+
+        '\n优先评估 '+data.asset+'（'+data.nct+'） · '+data.basis;
+      candidate.closest('details').open=true;
+      candidate.scrollIntoView({block:'start'});
+      status.textContent='已打开备选资产的提名草稿。请核对本资产的权益、反对理由与验证问题后提交。';
+    }).catch(error=>{if (root.isConnected) status.textContent=error.message;})
+      .finally(()=>{if (root.isConnected) lock(false);});
+  } else if (sharedProject && requested) {
     lock(true);status.textContent='正在读取项目候选集…';
     api(setsUrl(sharedProject)+'/'+encodeURIComponent(requested)).then(data=>{
       if (!root.isConnected) return;

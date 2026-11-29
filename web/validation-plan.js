@@ -264,6 +264,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       const data=await api(url);
       if (!host.isConnected) return;
       loaded=true;
+      data.projectId=projectId;
       data.alternative=opportunity?.nomination?.alternative_trial ? opportunity.nomination : null;
       state=data;
       const latest=data.versions[0]?.after || {};

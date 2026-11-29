@@ -376,6 +376,35 @@ def replay(url, browser):
     expect(bd.get_by_text("查看引用资料的后续版本")).to_have_count(0)
     expect(bd.get_by_text("已登记决定后有新增复核意见")).to_be_visible()
 
+    # A later signed decision can redirect the team to the named alternative.
+    history = bd.request.get(plans_url).json()
+    first = history["decisions"][0]
+    fields = first["after"]
+    result_id = first["entity_id"]
+    switch = {key: fields[key] for key in ("signer", "signed_reference", "reason", "action", "updated")}
+    switch.update(actor="BD lead", previous=fields["updated"], expected_version=1,
+                  priority={"outcome": "switch", "basis": "Synthetic signed reason for switching"},
+                  review_ids=[r["event_id"] for r in history["reviews"] if r["entity_id"] == result_id])
+    base = f"{url}/api/projects/{asset_project}"
+    assert bd.request.get(f"{base}/decisions/{first['event_id']}/alternative").status == 409
+    signed = bd.request.post(f"{base}/validation-results/{result_id}/decisions", data=switch)
+    assert signed.ok, signed.text()
+    bd.reload()
+    bd.get_by_role("button", name="查看决定记录").click()
+    bd.get_by_text("决定 v2 · 补充验证", exact=False).click()
+    bd.get_by_role("link", name="按此决定打开备选资产尽调草稿").click()
+    next_asset = bd.locator('form[data-candidate="1"]')
+    expect(next_asset.locator("[name=asset]")).to_have_value("Synthetic alternative_asset")
+    assert signed.json()["event_id"] in next_asset.locator("[name=rationale]").input_value()
+    for key in ("counterargument", "decision_evidence", "rights_needed", "rights_unknown"):
+        next_asset.locator(f"[name={key}]").fill("Alternate " + key)
+    next_asset.locator("button[type=submit]").click()
+    expect(bd.get_by_text("机会来源与入选理由")).to_be_visible()
+    next_project = parse_qs(urlsplit(bd.url).fragment.split("?", 1)[1])["project"][0]
+    assert next_project != asset_project
+    alternate_snapshot = bd.request.get(f"{url}/api/projects/{next_project}/screening-snapshot").json()
+    assert alternate_snapshot["id"] == fields["asset_context"]["snapshot_id"] and alternate_snapshot["more_available"]
+
 
 def fill_textareas(form):
     for field in form.locator("textarea").all():

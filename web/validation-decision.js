@@ -53,6 +53,7 @@ function validationDecisionHtml(data) {
     return `<details><summary>决定 v${d.version} · ${decisionActions[d.action]} · ${esc(d.signer)}</summary>
       <p>签署凭据 · ${esc(d.signed_reference)}<br>登记 · ${esc(e.actor)} · ${esc(fmtDate(e.ts))}<br>决定理由 · ${esc(d.reason)}</p>
       ${d.priority?`<p>验证后的候选排序 · ${esc(priorityOutcomes[d.priority.outcome])}<br>排序判断依据 · ${esc(d.priority.basis)}</p>`:''}
+      ${d===latest && d.priority?.outcome==='switch'?`<a href="#/discovery?${esc(new URLSearchParams({decisionProject:data.projectId,decision:e.event_id}).toString())}">按此决定打开备选资产尽调草稿</a>`:''}
       <p>结果编号 · ${esc(e.entity_id)}</p>
       ${data.reviews.filter(r=>d.review_ids.includes(r.event_id)).map(resultReviewLine).join('')}
       <dl>${Object.entries(decisionPositions).map(([key,label])=>`<dt>${label}</dt><dd>决定前 · ${esc(d.previous[key])}<br>决定后 · ${esc(d.updated[key])}</dd>`).join('')}</dl><button type="button" class="btn" data-decision-report="${esc(e.event_id)}">下载本版内部评审记录</button><p role="status"></p></details>`;
