@@ -350,7 +350,29 @@ function bindRightsLookup(form) {
       summary.innerHTML=`<h4>${esc(asset.value.trim())} · ${esc(region.value.trim())} · 提名前核查</h4>
         <p><a href="${esc(sourceLink({id}))}" target="_blank" rel="noopener noreferrer">${esc(id)}</a> · ${esc(fmtDate(evidence.checked))}</p>
         <ul>${evidence.lines.map(line=>'<li>'+esc(line)+'</li>').join('')}</ul>
-        <p>${esc(rightsAction)}</p><ul>${evidence.actions.map(action=>'<li>'+esc(action)+'</li>').join('')}</ul>`;
+        <p>${esc(rightsAction)}</p><ul>${evidence.actions.map(action=>'<li>'+esc(action)+'</li>').join('')}</ul>
+        <label>补查资产相关文献的公开名称或检索式<input data-paper-query maxlength="800" value="${esc(asset.value.trim())}"></label>
+        <button type="button" data-search-asset-papers>用此检索式查询 PubMed</button>
+        <div data-asset-papers aria-live="polite"></div>`;
+      const paperQuery=summary.querySelector('[data-paper-query]');
+      const search=summary.querySelector('[data-search-asset-papers]');
+      const papers=summary.querySelector('[data-asset-papers]');
+      let sequence=0;
+      paperQuery.oninput=()=>{sequence++;papers.replaceChildren();search.disabled=false;};
+      search.onclick=async()=>{
+        const query=paperQuery.value.trim(), run=++sequence;
+        if (!query) {papers.textContent='请填写公开名称或检索式。';return;}
+        papers.textContent='正在补查 PubMed…';search.disabled=true;
+        try {
+          const response=await api('/api/research/search',jsonOptions('POST',{source:'pubmed',query}));
+          if (!papers.isConnected || run!==sequence) return;
+          const original=new Set(evidence.papers.map(p=>p.id));
+          papers.innerHTML=`<p>资产文献检索式 · ${esc(response.effective_query || query)} · 命中 ${esc(response.total)} 条，展示 ${response.items.length} 条。请核对研究对象与登记编号后再引用为本试验结果。</p>`+
+            response.items.map(p=>`<p><a href="${esc(sourceLink(p))}" target="_blank" rel="noopener noreferrer">PMID ${esc(p.id)} · ${esc(p.title)}</a>
+              ${original.has(p.id)?' · 同时出现在本次登记号检索结果中':''}</p>${publicationNotices(p)}`).join('');
+        } catch (error) {if (run===sequence) papers.textContent='资产文献补查失败：'+error.message;}
+        finally {if (run===sequence) search.disabled=false;}
+      };
     } catch (error) {if (revision===version) summary.textContent='临床核查未完成：'+error.message;}
     finally {combined.disabled=false;}
   };
