@@ -31,6 +31,57 @@ function registryAliasesHtml(groups) {
     lines.map(line=>'<li>'+esc(line)+'</li>').join('')+'</ul></details>' : '';
 }
 
+function excerptEditor(label) {
+  return `<label>${label}<textarea readonly rows="8"></textarea></label>
+    <label>引用到<select><option value="rationale">提名理由</option><option value="counterargument">最强反对理由</option></select></label>
+    <button type="button">引用所选原文</button>`;
+}
+
+function bindExcerpt(body,status,text,reference) {
+  const source=body.querySelector('textarea');
+  source.value=text;
+  body.querySelector('button').onclick=()=>{
+    const excerpt=source.value.slice(source.selectionStart,source.selectionEnd).trim();
+    if (!excerpt) {status.textContent='请先在原文中选中要引用的段落。';return;}
+    const form=body.closest('article').querySelector('form[data-candidate]');
+    const field=form.elements[body.querySelector('select').value];
+    const value=[field.value,reference+'：'+excerpt].filter(Boolean).join('\n');
+    if (value.length>field.maxLength) {status.textContent='引用将超过字段长度，请缩短所选段落。';return;}
+    field.value=value;
+    form.closest('details').open=true;
+    status.textContent='原文及出处已加入提名草稿。';
+  };
+}
+
+function bindTrialPublications(panel) {
+  let loaded=false;
+  const status=panel.querySelector('[role=status]');
+  panel.ontoggle=async()=>{
+    if (!panel.open || loaded) return;
+    loaded=true;
+    const trialId=panel.dataset.trialPapers;
+    status.textContent='正在按登记号查找 PubMed 记录…';
+    try {
+      const data=await api('/api/research/search',jsonOptions('POST',{source:'pubmed',query:trialId}));
+      status.textContent=`按 ${trialId} 命中 ${data.total} 条，展示 ${data.items.length} 条。请核对研究组别、分析人群和发表类型。`;
+      const list=panel.querySelector('[data-paper-list]');
+      list.innerHTML=data.items.map((paper,i)=>`<details><summary>${esc(paper.title)}</summary>
+        <p><a href="${esc(sourceLink(paper))}" target="_blank" rel="noopener noreferrer">PMID ${esc(paper.id)}</a> · ${esc(paper.date)} · ${esc(paper.detail)}</p>
+        <p>文献类型 · ${esc(paper.publication_types?.join(' / ') || '未提供')}</p>${publicationNotices(paper)}
+        ${paper.passages?.length ? `<div data-paper-index="${i}">${excerptEditor('摘要原文（可选中一段引用）')}</div>` : '<p>未取到摘要，需核对原文。</p>'}</details>`).join('');
+      for (const body of list.querySelectorAll('[data-paper-index]')) {
+        const paper=data.items[Number(body.dataset.paperIndex)];
+        const abstract=paper.passages.map(p=>p.label+' · '+p.text).join('\n');
+        const reference=[trialId,'PMID '+paper.id,paper.date,...(paper.notices || []),'摘要原文'].filter(Boolean).join(' · ');
+        bindExcerpt(body,status,abstract,reference);
+      }
+    } catch (error) {
+      loaded=false;
+      status.textContent='文献检索失败，可收起后重试。'+error.message;
+    }
+  };
+}
+
 function bindEligibility(panel, trialId) {
   let loaded=false;
   const body=panel.querySelector('[data-eligibility-body]');
@@ -50,23 +101,8 @@ function bindEligibility(panel, trialId) {
       status.textContent='';
       const date=record.date || '未披露';
       body.innerHTML=`<p>登记更新 · ${esc(date)} · <a href="${esc(sourceLink({id:trialId}))}" target="_blank" rel="noopener noreferrer">打开原登记</a></p>
-        <label>入排标准原文（可选中一段引用）<textarea readonly rows="12"></textarea></label>
-        <label>引用到<select><option value="rationale">提名理由</option><option value="counterargument">最强反对理由</option></select></label>
-        <button type="button">引用所选原文</button>`;
-      const source=body.querySelector('textarea');
-      source.value=criteria;
-      body.querySelector('button').onclick=()=>{
-        const excerpt=source.value.slice(source.selectionStart,source.selectionEnd).trim();
-        if (!excerpt) {status.textContent='请先在原文中选中要引用的段落。';return;}
-        const form=panel.closest('article').querySelector('form[data-candidate]');
-        const field=form.elements[body.querySelector('select').value];
-        const citation=trialId+' · 登记更新 '+date+' · 入排标准原文：'+excerpt;
-        const value=[field.value,citation].filter(Boolean).join('\n');
-        if (value.length>field.maxLength) {status.textContent='引用将超过字段长度，请缩短所选段落。';return;}
-        field.value=value;
-        form.closest('details').open=true;
-        status.textContent='原文及登记出处已加入提名草稿。';
-      };
+        ${excerptEditor('入排标准原文（可选中一段引用）')}`;
+      bindExcerpt(body,status,criteria,trialId+' · 登记更新 '+date+' · 入排标准原文');
     } catch (error) {
       loaded=false;
       status.textContent='读取失败，可收起后重试。'+error.message;
@@ -476,6 +512,7 @@ function renderDiscovery() {
       <p>登记适应症 · ${esc(r.conditions?.join(' / ') || '未披露')}</p>
       <p>登记干预 · ${esc(r.interventions.join(' / ') || '未披露')}</p>
       ${registryAliasesHtml(r.intervention_aliases)}
+      <details data-trial-papers="${esc(r.id)}"><summary>按登记号查找关联论文</summary><p role="status"></p><div data-paper-list></div></details>
       <details data-eligibility="${esc(r.id)}"><summary>核对当前登记的入排标准</summary><div data-eligibility-body></div><p role="status"></p></details>
       <p>${registryResultLabel(r.has_results)}${r.results_posted?' · 首次公布 '+esc(r.results_posted):''}</p>
       ${r.has_results===true ? `<a href="${esc(sourceLink({id:r.id,postedResult:true}))}" target="_blank" rel="noopener noreferrer">核对登记结果原文</a>
@@ -489,6 +526,7 @@ function renderDiscovery() {
       <button type="submit" class="btn">建立或打开尽调项目</button></form></details></article>`).join('') ||
       '<p>没有匹配记录。可放宽阶段或申办方筛选。</p>'}
       ${snapshot.cursor?'<button type="button" class="btn" id="screen-next">继续取下一页并保存新版</button>':''}`;
+    for (const panel of results.querySelectorAll('[data-trial-papers]')) bindTrialPublications(panel);
     for (const panel of results.querySelectorAll('[data-eligibility]')) bindEligibility(panel,panel.dataset.eligibility);
     bindTrialResultButtons(results);
     bindDrugDisclosures(results);
