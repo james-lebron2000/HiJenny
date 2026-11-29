@@ -7,7 +7,14 @@ function suggestScreenTerms(description) {
     [/非小细胞肺癌|non.small.cell lung cancer|\bNSCLC\b/i,'non-small cell lung cancer'],
     [/结直肠癌|大肠癌|colorectal cancer/i,'colorectal cancer'],
     [/乳腺癌|breast cancer/i,'breast cancer'],[/黑色素瘤|melanoma/i,'melanoma'],
-    [/胰腺癌|pancreatic cancer/i,'pancreatic cancer'],[/多发性骨髓瘤|multiple myeloma/i,'multiple myeloma']
+    [/胰腺癌|pancreatic cancer/i,'pancreatic cancer'],[/多发性骨髓瘤|multiple myeloma/i,'multiple myeloma'],
+    [/类风湿(?:性)?关节炎|rheumatoid arthritis/i,'rheumatoid arthritis'],
+    [/溃疡性结肠炎|ulcerative colitis/i,'ulcerative colitis'],
+    [/克罗恩病|crohn['’]?s? disease/i,"Crohn's disease"],
+    [/特应性皮炎|atopic dermatitis/i,'atopic dermatitis'],
+    [/2\s*型糖尿病|二型糖尿病|type 2 diabetes/i,'type 2 diabetes'],
+    [/慢性肾(?:脏)?病|chronic kidney disease/i,'chronic kidney disease'],
+    [/阿尔茨海默病|alzheimer['’]?s? disease/i,"Alzheimer's disease"]
   ];
   if (!conditions[0][0].test(description) && /肺癌|lung cancer/i.test(description))
     terms.push({field:'condition',value:'lung cancer'});
@@ -687,7 +694,10 @@ function renderDiscovery() {
       suggestions.textContent='未识别适应症或人群词，请在下方直接填写公开检索条件。';
       return;
     }
-    suggestions.innerHTML='<p>请选择要检索的词。同一字段内的多个词将用 AND 连接；可在下方修改为 OR 或排除条件。团队资源和交易地区需另行评估。</p>'+
+    const joins=['condition','population_terms'].filter(field=>terms.filter(term=>term.field===field).length>1)
+      .map(field=>`<label>${field==='condition'?'适应症':'人群关键词'}的组合方式<select data-join="${field}">
+        <option value="AND">全部符合（AND）</option><option value="OR">任一符合（OR）</option></select></label>`).join('');
+    suggestions.innerHTML='<p>选择要检索的词。若有排除条件，请在提交前核对检索式；目标权益与研究站点分别评估。</p>'+joins+
       terms.map(({field,value},i)=>`<label><input type="checkbox" data-term="${i}"> ${field==='condition'?'适应症':'登记全文'} · ${esc(value)}</label>`).join('')+
       '<button type="button" data-apply-terms>加入当前筛选条件</button><p role="status"></p>';
     suggestions.querySelector('[data-apply-terms]').onclick=()=>{
@@ -699,7 +709,9 @@ function renderDiscovery() {
         const input=form.elements[field];
         const values=selected.filter(term=>term.field===field).map(term=>term.value);
         if (!values.length) continue;
-        const value=[...(input.value.trim()?['('+input.value.trim()+')']:[]),...values].join(' AND ');
+        const join=suggestions.querySelector(`[data-join="${field}"]`)?.value || 'AND';
+        const group=values.join(' '+join+' ');
+        const value=input.value.trim() ? '('+input.value.trim()+') AND ('+group+')' : group;
         if (value.length>input.maxLength) {message.textContent='合并后超过字段长度，请在筛选表单中调整。';return;}
         edits.push([input,value]);
       }

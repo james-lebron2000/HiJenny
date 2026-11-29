@@ -50,11 +50,19 @@ def replay(url, browser):
     assert created.ok
     project = created.json()["project"]["project_id"]
     record = {"id": "NCT00000001", "title": "Synthetic study", "phases": ["PHASE2"],
-              "conditions": ["test"], "interventions": ["Synthetic asset"], "status": "COMPLETED"}
+              "conditions": ["ulcerative colitis"], "interventions": ["Synthetic asset"], "status": "COMPLETED"}
     bd.route("**/api/discovery/screen", lambda route: route.fulfill(json={
         "items": [record], "retrieved": "2026-11-30T00:00:00Z", "total": 21, "cursor": "next-page"}))
     bd.goto(url + "/#/discovery")
-    bd.locator("[name=condition]").fill("test")
+    bd.get_by_text("从一句话拟定检索条件").click()
+    bd.locator("#screen-intent").fill("考虑溃疡性结肠炎或克罗恩病，希望取得中国权益")
+    bd.locator("#suggest-terms").click()
+    for box in bd.locator("#suggested-terms [data-term]").all():
+        box.check()
+    bd.locator('[data-join="condition"]').select_option("OR")
+    bd.locator("[data-apply-terms]").click()
+    expect(bd.locator("[name=condition]")).to_have_value("ulcerative colitis OR Crohn's disease")
+    expect(bd.locator("[name=country]")).to_have_value("")
     bd.locator("#screen-form button[type=submit]").click()
     bd.get_by_text("项目成员共享的候选集").click()
     bd.locator("#review-project").select_option(project)
