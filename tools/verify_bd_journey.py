@@ -69,6 +69,26 @@ def replay(url, browser):
     nomination = clinical.locator("form[data-candidate]")
     for key in ("asset", "rationale", "counterargument", "decision_evidence", "rights_needed", "rights_unknown"):
         nomination.locator(f"[name={key}]").fill("Synthetic " + key)
+    def rights_disclosure(route):
+        from urllib.parse import parse_qs, urlsplit
+        query = parse_qs(urlsplit(route.request.url).query)
+        assert query["asset"] == ["Synthetic asset"] and query["region"] == ["Synthetic territory"]
+        assert query["kind"] == ["reviewed"] and query["exact_asset"] == ["true"]
+        route.fulfill(json={"total": 1, "items": [{
+            "asset": "Synthetic asset", "region": "Synthetic territory", "source_date": "2026-11-01",
+            "field": "License scope", "value": "Synthetic grant", "record": "Synthetic filing",
+            "url": "https://www.sec.gov/", "id": "synthetic-event"
+        }]})
+
+    clinical.route("**/api/public-events?**", rights_disclosure)
+    nomination.get_by_text("核查目标地区的公开权益披露").click()
+    nomination.locator("[data-rights-region]").fill("Synthetic territory")
+    nomination.locator("[data-lookup-rights]").click()
+    nomination.get_by_text("引用到已公开条款").click()
+    expect(nomination.locator("[name=public_reference]")).to_have_value(
+        "2026-11-01 · SEC Synthetic filing · https://www.sec.gov/ · 归档 synthetic-event")
+    assert "Synthetic grant" in nomination.locator("[name=public_terms]").input_value()
+    assert nomination.locator("[name=confirmed_terms]").input_value() == ""
     nomination.locator("button[type=submit]").click()
     expect(clinical.get_by_text("机会来源与入选理由")).to_be_visible()
     project_url = clinical.url

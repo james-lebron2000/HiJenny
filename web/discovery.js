@@ -239,6 +239,59 @@ const nominationFields=[
   ['confirmation_reference','书面回复的日期及项目内凭据位置',false]
 ];
 
+function bindRightsLookup(form) {
+  const lookup=form.querySelector('[data-lookup-rights]');
+  const region=form.querySelector('[data-rights-region]');
+  const panel=form.querySelector('[data-rights-findings]');
+  const asset=form.elements.asset;
+  let revision=0;
+  function invalidate() {
+    revision++;
+    panel.replaceChildren();
+  }
+  asset.addEventListener('input',invalidate);
+  region.addEventListener('input',invalidate);
+  lookup.onclick=async()=>{
+    invalidate();
+    const version=revision;
+    const label=asset.value.trim(), territory=region.value.trim();
+    if (!label || !territory) {panel.textContent='请填写拟评估资产及要核查的地区。';return;}
+    const query=new URLSearchParams({asset:label,region:territory,source:'SEC',kind:'reviewed',exact_asset:'true'});
+    panel.textContent='正在核对已收录的 SEC 披露…';
+    try {
+      const data=await api('/api/public-events?'+query+'&limit=20');
+      if (!panel.isConnected || version!==revision) return;
+      panel.innerHTML=`<p>按资产标签与地区字段检索，匹配 ${esc(data.total)} 条，展示 ${data.items.length} 条。
+        零条时仍需检查地区别称及覆盖该国的区域协议。<a href="#/public-events?${esc(query.toString())}">查看归档范围</a></p>`+
+        data.items.map((row,index)=>`<section><p>${esc(row.field)} · ${esc(row.value)}<br>
+          ${esc(row.region)} · ${esc(row.source_date)} · ${esc(row.record)} ·
+          <a href="${esc(row.url)}" target="_blank" rel="noopener noreferrer">核对 SEC 原件</a></p>
+          <button type="button" data-cite-rights="${index}">引用到已公开条款</button></section>`).join('')+
+        '<p role="status"></p>';
+      for (const button of panel.querySelectorAll('[data-cite-rights]')) {
+        button.onclick=()=>{
+          const row=data.items[Number(button.dataset.citeRights)];
+          const terms=form.elements.public_terms,reference=form.elements.public_reference;
+          const message=panel.querySelector('[role=status]');
+          if (Boolean(terms.value.trim())!==Boolean(reference.value.trim())) {
+            message.textContent='请先补齐草稿中已有条款对应的出处，再追加新披露。';return;
+          }
+          const claim=[row.asset,row.region,row.field,row.value].join(' · ');
+          const cite=[row.source_date,'SEC '+row.record,row.url,'归档 '+row.id].join(' · ');
+          if (reference.value.split('\n').includes(cite)) {message.textContent='草稿已引用此项。';return;}
+          const updatedTerms=[terms.value,claim].filter(Boolean).join('\n');
+          const updatedRef=[reference.value,cite].filter(Boolean).join('\n');
+          if (updatedTerms.length>terms.maxLength || updatedRef.length>reference.maxLength) {
+            message.textContent='追加后将超过字段长度，请整理草稿再引用。';return;
+          }
+          terms.value=updatedTerms;reference.value=updatedRef;
+          message.textContent='公开条款和出处已加入提名草稿。';
+        };
+      }
+    } catch (error) {if (version===revision) panel.textContent='归档读取失败：'+error.message;}
+  };
+}
+
 function nominationRows(record) {
   return record?.nomination ? nominationFields.map(([key,label])=>[label,record.nomination[key] || '未登记']) : [];
 }
@@ -689,10 +742,15 @@ function renderDiscovery() {
       <label>拟评估的具体资产<input name="asset" maxlength="200" required list="assets-${i}"></label>
       <datalist id="assets-${i}">${r.interventions.map(name=>`<option value="${esc(name)}"></option>`).join('')}</datalist>
       <label>提名理由及证据依据<textarea required maxlength="3000" name="rationale"></textarea></label>
+      <details><summary>核查目标地区的公开权益披露</summary>
+        <label>归档地区名称<input data-rights-region maxlength="120" placeholder="例如 墨西哥"></label>
+        <button type="button" data-lookup-rights>按本资产和地区核查 SEC 披露</button>
+        <div data-rights-findings aria-live="polite"></div></details>
       ${nominationFields.map(([key,label,required])=>`<label>${label}${required?'':'（可选）'}<textarea name="${key}" maxlength="${key.endsWith('reference')?1000:3000}" ${required?'required':''}></textarea></label>`).join('')}
       <button type="submit" class="btn">建立或打开尽调项目</button></form></details></article>`).join('') ||
       '<p>没有匹配记录。可放宽阶段或申办方筛选。</p>'}
       ${snapshot.cursor?'<button type="button" class="btn" id="screen-next">继续取下一页并保存新版</button>':''}`;
+    for (const form of results.querySelectorAll('form[data-candidate]')) bindRightsLookup(form);
     for (const button of results.querySelectorAll('[data-check-trial]')) bindTrialCheck(button);
     for (const panel of results.querySelectorAll('[data-trial-papers]')) bindTrialPublications(panel);
     for (const panel of results.querySelectorAll('[data-eligibility]')) bindEligibility(panel,panel.dataset.eligibility);
