@@ -79,3 +79,11 @@ test('compare current primary outcomes without treating secondary, missing or am
     outcomes:[result('pfs','1 YEAR'),result('OS','52 weeks'),result('QoL','wk 4','SECONDARY'),result('AE','wk 4'),result('Other','day 2')]});
   assert.equal(rows.map(r=>r.finding).join('/'),'标题和观察期限文字一致/观察期限措辞不同/待人工配对/同名终点多项，需逐项核对/同名终点多项，需逐项核对/结果侧待人工配对');
 });
+
+test('nomination preserves all linked arms and explicitly flags unknown group roles',()=>{
+  const label=runInNewContext(readFileSync(join(__dirname,'../web/discovery.js'),'utf8')+'\nnominationDrugLabel');
+  assert.equal(label({name:'Background drug',arms:[{type:'EXPERIMENTAL',label:'A'},
+    {type:'PLACEBO_COMPARATOR',label:'B'},{type:'',label:'C'}]}),
+    'Background drug · 实验组（A） / 安慰剂对照组（B） / 组别性质待核（C）');
+  assert.equal(label({name:'Drug',arms:[]}), 'Drug · 登记未关联组别');
+});

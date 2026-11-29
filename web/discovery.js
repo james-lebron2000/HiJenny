@@ -422,6 +422,41 @@ function screeningReview(row,postedCount,cohortSize) {
   return {rationale,counterargument:`${row.id} · ${counterargument}`,decision_evidence:`${row.id} · ${decision_evidence}`};
 }
 
+function nominationDrugLabel(drug) {
+  const roles={EXPERIMENTAL:'实验组', ACTIVE_COMPARATOR:'阳性对照组', PLACEBO_COMPARATOR:'安慰剂对照组',
+    SHAM_COMPARATOR:'模拟对照组', NO_INTERVENTION:'无干预组', OTHER:'其他组'};
+  const arms=drug.arms.map(arm=>(roles[arm.type] || '组别性质待核')+(arm.label?'（'+arm.label+'）':''));
+  return drug.name+' · '+(arms.join(' / ') || '登记未关联组别');
+}
+
+function nominationDrugPicker(row) {
+  if (!row.drug_interventions?.length) return '<p>快照中没有可核对组别的药物，请核查登记原文后填写资产名称。</p>';
+  return '<label>按登记药物核对组别<select data-registry-drug><option value="">选择一项干预</option>'+
+    row.drug_interventions.map((drug,i)=>`<option value="${i}">${esc(nominationDrugLabel(drug))}</option>`).join('')+
+    '</select></label><button type="button" data-cite-drug>引用药物与组别</button><p role="status" data-drug-status></p>';
+}
+
+function bindNominationDrug(form,row) {
+  const button=form.querySelector('[data-cite-drug]');
+  if (!button) return;
+  button.onclick=()=>{
+    const selected=form.querySelector('[data-registry-drug]').value;
+    const status=form.querySelector('[data-drug-status]');
+    if (selected==='') {status.textContent='请先选择要引用的登记干预。';return;}
+    const drug=row.drug_interventions[Number(selected)];
+    const citation=row.id+' · 登记干预与关联组别：'+nominationDrugLabel(drug);
+    const {asset,rationale}=form.elements;
+    const lines=rationale.value.split('\n');
+    if (!lines.includes(citation)) {
+      const updated=[rationale.value,citation].filter(Boolean).join('\n');
+      if (updated.length>rationale.maxLength) {status.textContent='提名理由长度不足以容纳本条引用。';return;}
+      rationale.value=updated;
+    }
+    if (!asset.value.trim() && drug.name.length<=asset.maxLength) asset.value=drug.name;
+    status.textContent='已引用登记组别，请核对拟评估的具体资产名称。';
+  };
+}
+
 function groupScreenedDrugs(rows) {
   const groups=new Map();
   for (const row of rows) {
@@ -846,8 +881,8 @@ function renderDiscovery() {
       <button type="button" class="btn" data-load-results="${esc(r.id)}">查看公布终点与安全性</button><section class="trial-posted" aria-live="polite"></section>` : ''}
       <button type="button" class="btn" data-watch-trial="${esc(r.id)}">关注试验里程碑</button>
       <details><summary>将候选资产转入尽调</summary><form data-candidate="${i}">
-      <label>拟评估的具体资产<input name="asset" maxlength="200" required list="assets-${i}"></label>
-      <datalist id="assets-${i}">${r.interventions.map(name=>`<option value="${esc(name)}"></option>`).join('')}</datalist>
+      ${nominationDrugPicker(r)}
+      <label>拟评估的具体资产<input name="asset" maxlength="200" required></label>
       <label>提名理由及证据依据<textarea required maxlength="3000" name="rationale"></textarea></label>
       <details><summary>核查目标地区的公开权益披露</summary>
         <label>归档地区名称<input data-rights-region maxlength="120" placeholder="例如 墨西哥"></label>
@@ -861,6 +896,7 @@ function renderDiscovery() {
       ${snapshot.cursor?'<button type="button" class="btn" id="screen-next">继续取下一页并保存新版</button>':''}`;
     for (const candidate of results.querySelectorAll('form[data-candidate]')) {
       candidate.elements.rights_needed.value=snapshot.buyer_rights || '';
+      bindNominationDrug(candidate,snapshot.items[Number(candidate.dataset.candidate)]);
       bindRightsLookup(candidate);
     }
     for (const button of results.querySelectorAll('[data-check-trial]')) bindTrialCheck(button);

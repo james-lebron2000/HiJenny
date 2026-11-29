@@ -50,7 +50,10 @@ def replay(url, browser):
     assert created.ok
     project = created.json()["project"]["project_id"]
     record = {"id": "NCT00000001", "title": "Synthetic study", "phases": ["PHASE2"],
-              "conditions": ["ulcerative colitis"], "has_results": True, "interventions": ["Synthetic asset"], "status": "COMPLETED"}
+              "conditions": ["ulcerative colitis"], "has_results": True, "interventions": ["Synthetic asset", "Comparator"],
+              "drug_interventions": [
+                  {"name": "Synthetic asset", "type": "DRUG", "arms": [{"label": "A", "type": "EXPERIMENTAL"}]},
+                  {"name": "Comparator", "type": "DRUG", "arms": [{"label": "B", "type": "ACTIVE_COMPARATOR"}]}], "status": "COMPLETED"}
     bd.route("**/api/discovery/screen", lambda route: route.fulfill(json={
         "items": [record], "retrieved": "2026-11-30T00:00:00Z", "total": 21, "cursor": "next-page"}))
     bd.goto(url + "/#/home")
@@ -83,7 +86,14 @@ def replay(url, browser):
     clinical.get_by_text("将候选资产转入尽调").click()
     nomination = clinical.locator("form[data-candidate]")
     expect(nomination.locator("[name=rights_needed]")).to_have_value(buyer_rights)
-    for key in ("asset", "rationale", "counterargument", "decision_evidence", "rights_needed", "rights_unknown"):
+    picker = nomination.locator("[data-registry-drug]")
+    expect(picker).to_contain_text("Comparator · 阳性对照组（B）")
+    picker.select_option(label="Synthetic asset · 实验组（A）")
+    nomination.locator("[data-cite-drug]").click()
+    expect(nomination.locator("[name=asset]")).to_have_value("Synthetic asset")
+    citation = "NCT00000001 · 登记干预与关联组别：Synthetic asset · 实验组（A）"
+    expect(nomination.locator("[name=rationale]")).to_have_value(citation)
+    for key in ("counterargument", "decision_evidence", "rights_needed", "rights_unknown"):
         nomination.locator(f"[name={key}]").fill("Synthetic " + key)
     measure = {"type": "PRIMARY", "title": "Synthetic endpoint", "timeFrame": "Week 12",
                "groups": [{"id": "G1", "title": "Test"}, {"id": "G2", "title": "Control"}],
@@ -224,7 +234,7 @@ def replay(url, browser):
     with clinical.expect_download() as download:
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")
-    for section in ("药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
+    for section in (citation, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
                     "提名时的反对理由：Synthetic counterargument", "公开披露依据：2026-11-01", "冻结方案 v1", "结果引用文件："+fixture.name, "Synthetic missing denominator", "Synthetic signed_reference",
                     "验证对应里程碑：早期人体 · 剂量与人群选择", "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
         assert section in report, section
