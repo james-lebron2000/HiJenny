@@ -66,8 +66,33 @@ function validationResultHtml(event,data) {
     <p>登记人 ${esc(event.actor)} · ${esc(fmtDate(event.ts))} · 资料截止 ${esc(r.data_cutoff)}</p>
     <dl>${resultFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(r[key])}</dd>`).join('')}
     ${r.source_document?`<dt>结果引用文件</dt><dd>${esc(validationDocumentCitation(r.source_document))}</dd>`:''}
+    ${actualSpendLines(r).map(line=>`<dd>${esc(line)}</dd>`).join('')}
     ${sourceVersionLinks(event,data.documents)}
     <dt>冻结方案预定的行动</dt><dd>${esc(r.planned_action)}</dd></dl><div data-review-list>${reviews.map(resultReviewLine).join('')}</div>${form}</article>`;
+}
+
+function cashEditor(label, value={}, actual=false) {
+  const currencies=['CNY','USD','EUR'];
+  return `<fieldset><legend>${label}（选填，仅计本项验证的直接现金支出）</legend>
+    <label>金额（基本货币单位）<input type="number" min="0" step="0.01" name="cash_amount" value="${esc(value.amount ?? '')}"></label>
+    <label>币种<select name="cash_currency">${currencies.map(c=>`<option ${c===value.currency?'selected':''}>${c}</option>`).join('')}</select></label>
+    ${actual?'<label>费用凭据位置及版本<input name="cash_reference" maxlength="3000"></label>':''}</fieldset>`;
+}
+
+function cashPayload(form, key) {
+  const {cash_amount,cash_currency,cash_reference,...fields}=Object.fromEntries(new FormData(form));
+  if (cash_amount || cash_reference) {
+    fields[key]={amount:cash_amount,currency:cash_currency};
+    if (key==='actual_spend') fields[key].reference=cash_reference;
+  }
+  return fields;
+}
+
+function actualSpendLines(r) {
+  if (!r.actual_spend) return [];
+  const spend=r.actual_spend;
+  return [`实际直接支出：${spend.amount} ${spend.currency}`, '费用凭据：'+spend.reference,
+    r.cash_variance===undefined?'缺少同币种冻结预算，差额未计算。':`实际减冻结预算：${r.cash_variance} ${spend.currency}`];
 }
 
 function resultEntry(plan,data) {
@@ -78,6 +103,7 @@ function resultEntry(plan,data) {
     ${data.documents?.length ? `<label>关联项目文件版本（可选）<select name="document_id"><option value="">仅使用下方原始资料位置</option>
       ${data.documents.map(doc=>`<option value="${esc(doc.document_id)}">${esc(doc.filename)} · v${esc(doc.version)} · ${esc(doc.document_id)}${doc.is_latest?'':' · 历史版本'}</option>`).join('')}</select></label>` : ''}
     ${resultFields.map(([key,label])=>`<label>${label}<textarea name="${key}" maxlength="3000" required></textarea></label>`).join('')}
+    ${cashEditor('实际支出',{currency:plan.after.cash_budget?.currency},true)}
     <label>登记人的初判<select name="outcome" required><option value="">请选择</option>${Object.entries(validationOutcomes).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label>
     <p data-planned-action></p><label>登记人<input required maxlength="120" name="actor" value="${esc(data.gateway_user || '')}" ${data.gateway_user?'readonly':''}></label>
     <button class="btn" type="submit">保存结果回执</button><p role="status"></p></form></details>` : '')+'</section>';
@@ -269,7 +295,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       state=data;
       const latest=data.versions[0]?.after || {};
       const history=data.versions.map(v=>`<details data-plan-version="${esc(v.event_id)}"><summary>版本 ${v.after.version} · ${esc(v.actor)} · ${esc(fmtDate(v.ts))}</summary>
-        ${v.after.milestone ? `<p>本次验证对应里程碑 · ${esc(milestoneGuides[v.after.milestone][0])}</p>` : ''}<dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${v.after.seller_reply?`<p>引用卖方答复 · ${esc(sellerReplyCitation(v.after.seller_reply))}</p>`:''}${resultEntry(v,data)}</details>`).join('');
+        ${v.after.milestone ? `<p>本次验证对应里程碑 · ${esc(milestoneGuides[v.after.milestone][0])}</p>` : ''}${v.after.cash_budget ? `<p>冻结现金预算 · ${esc(v.after.cash_budget.amount)} ${esc(v.after.cash_budget.currency)}</p>` : ''}<dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${v.after.seller_reply?`<p>引用卖方答复 · ${esc(sellerReplyCitation(v.after.seller_reply))}</p>`:''}${resultEntry(v,data)}</details>`).join('');
       host.innerHTML=(history || '<p>本项目尚无冻结的验证方案。</p>')+validationDecisionHtml(data)+
         (data.can_edit ? `<form data-plan-editor><h3>${latest.version?'修订验证方案':'拟定首项验证'}</h3>
         ${data.seller_replies?.length ? `<label>引用本项目卖方答复（可选）<select name="reply_id"><option value="">不引用</option>
@@ -279,6 +305,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
         ${opportunity?.nomination?.reversal_condition?`<p>提名时暂缓的资产 · ${esc(opportunity.nomination.alternative_asset)}（${esc(opportunity.nomination.alternative_trial)}）<br>团队认为会改变排序的证据 · ${esc(opportunity.nomination.reversal_condition)}</p>`:''}
         ${milestoneEditor(projectPhase || opportunity?.phase,(draft || latest).milestone)}
         ${validationEconomicsEditor()}
+        ${cashEditor('冻结现金预算',(draft || latest).cash_budget)}
         ${draft?'<p>方案已更新。下方保留了您的草稿，请展开上方最新版核对后提交。</p>':''}
         ${validationFields.map(([key,label])=>`<label>${label}<textarea required maxlength="3000" name="${key}">${esc((draft || latest)[key] || '')}</textarea></label>`).join('')}
         <label>登记人<input name="actor" required maxlength="120" value="${esc(data.gateway_user || draft?.actor || '')}" ${data.gateway_user?'readonly':''}></label>
@@ -305,7 +332,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
           button.disabled=true;
           try {
             const event=await api(url+'/'+encodeURIComponent(plan.event_id)+'/results',jsonOptions('POST',
-              {...Object.fromEntries(new FormData(entry)),submission_id:submission}));
+              {...cashPayload(entry,'actual_spend'),submission_id:submission}));
             entry.closest('section').querySelector('[data-result-list]').insertAdjacentHTML('afterbegin',validationResultHtml(event,data));
             data.results.unshift(event);
             displayProgress();
@@ -353,7 +380,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       };
       form.onsubmit=async event=>{
         event.preventDefault();
-        const fields=Object.fromEntries(new FormData(form));
+        const fields=cashPayload(form,'cash_budget');
         if (!fields.milestone) delete fields.milestone;
         const button=form.querySelector('[type=submit]');
         button.disabled=true;

@@ -21,6 +21,7 @@ import sys
 from threading import BoundedSemaphore
 import re
 from contextlib import asynccontextmanager
+from decimal import Decimal
 from datetime import date
 from uuid import UUID
 from pathlib import Path
@@ -521,7 +522,17 @@ def _check_org_scope(request: Request):
 PlanText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=3000)]
 
 
+class ValidationCash(BaseModel):
+    amount: Decimal = Field(ge=0, max_digits=16, decimal_places=2)
+    currency: Literal["CNY", "USD", "EUR"]
+
+
+class ValidationSpend(ValidationCash):
+    reference: PlanText
+
+
 class ValidationPlan(BaseModel):
+    cash_budget: ValidationCash | None = None
     milestone: Literal["preclinical", "early", "poc", "pivotal", "marketed"] | None = None
     reply_id: str = Field(default="", max_length=100)
     expected_version: int = Field(ge=0)
@@ -538,6 +549,7 @@ class ValidationPlan(BaseModel):
 
 
 class ValidationResult(BaseModel):
+    actual_spend: ValidationSpend | None = None
     document_id: str = Field(default="", max_length=120)
     submission_id: UUID
     actor: str = Field(min_length=1, max_length=120)
@@ -1303,7 +1315,7 @@ def create_app() -> FastAPI:
         if not actor:
             raise HTTPException(422, "请填写登记人。")
         version = payload.expected_version + 1
-        fields = payload.model_dump(exclude={"expected_version", "actor", "reply_id"}, exclude_none=True)
+        fields = payload.model_dump(mode="json", exclude={"expected_version", "actor", "reply_id"}, exclude_none=True)
         fields["version"] = version
         with store.session_scope() as session:
             session.execute(text("BEGIN IMMEDIATE"))
@@ -1329,7 +1341,7 @@ def create_app() -> FastAPI:
         actor = review_actor(request, payload.actor.strip())
         if not actor:
             raise HTTPException(422, "请填写结果登记人。")
-        fields = payload.model_dump(mode="json", exclude={"actor", "document_id"})
+        fields = payload.model_dump(mode="json", exclude={"actor", "document_id"}, exclude_none=True)
         with store.session_scope() as session:
             session.execute(text("BEGIN IMMEDIATE"))
             _project_or_404(session, project_id)
@@ -1337,6 +1349,10 @@ def create_app() -> FastAPI:
             plan = next((p for p in plans if p["event_id"] == plan_id), None)
             if plan is None:
                 raise HTTPException(404, "未找到本项目的冻结方案。")
+            budget = plan["after"].get("cash_budget")
+            if payload.actual_spend and budget and payload.actual_spend.currency == budget["currency"]:
+                difference = payload.actual_spend.amount - Decimal(budget["amount"])
+                fields["cash_variance"] = format(difference, ".2f")
             fields.update(plan_version=plan["after"]["version"], planned_action=plan["after"][payload.outcome])
             for event in store.list_review_events(session, project_id, limit=None, entity_type="validation_result"):
                 if event["after"]["submission_id"] == fields["submission_id"]:

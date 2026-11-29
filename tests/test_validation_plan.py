@@ -124,3 +124,30 @@ def test_plan_freezes_exact_project_reply_and_rejects_other_sources(tmp_path):
     assert {r["event_id"] for r in history["seller_replies"]} == {original["event_id"], later["event_id"]}
     cited = history["versions"][0]["after"]["seller_reply"]
     assert cited["event_id"] == original["event_id"] and cited["after"]["locator"] == "p.1"
+
+def test_validation_spend_uses_frozen_currency_and_requires_receipt(tmp_path):
+    from uuid import uuid4
+
+    store.configure(tmp_path / "costs.db")
+    store.init_db()
+    with store.session_scope() as session:
+        project = store.create_project(session, "Cost comparison")
+    client = TestClient(create_app())
+    url = f"/api/projects/{project['project_id']}/validation-plans"
+    plan = dict(expected_version=0, actor="BD", question="Question", materials="Records",
+                owner="Lead", criteria="Criteria", cost="Includes opportunity cost", deadline="June",
+                favorable="Proceed", unfavorable="Close", inconclusive="Review")
+    budget = dict(amount="12.30", currency="USD")
+    response = client.post(url, json={**plan, "cash_budget": budget})
+    assert response.status_code == 200
+    receipt_url = f"{url}/{response.json()['event_id']}/results"
+    result = dict(actor="Clinical", data_cutoff="2026-11-30", observations="Observed", deviations="None",
+                  source="Source", permission_basis="Approved", outcome="favorable")
+    def submit(amount, currency, reference):
+        payload = dict(result, submission_id=str(uuid4()),
+                       actual_spend=dict(amount=amount, currency=currency, reference=reference))
+        return client.post(receipt_url, json=payload)
+    assert submit("0", "USD", "Ledger").json()["after"]["cash_variance"] == "-12.30"
+    assert "cash_variance" not in submit("12.30", "CNY", "Ledger").json()["after"]
+    for amount, reference in [("-1", "Ledger"), ("2.001", "Ledger"), ("1", " ")]:
+        assert submit(amount, "USD", reference).status_code == 422
