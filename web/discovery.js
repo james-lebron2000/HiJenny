@@ -70,6 +70,9 @@ function screeningOriginHtml(origin) {
 const nominationFields=[
   ['counterargument','最强反对理由',true],
   ['decision_evidence','最可能改变提名决定的证据',true],
+  ['team_capability','团队可投入本次验证的临床或研发能力',false],
+  ['capability_reference','能力确认凭据（项目内位置、确认人及日期）',false],
+  ['resource_gap','仍待落实的人员、工时、数据或授权',false],
   ['rights_needed','希望取得的地区及权益',true],
   ['rights_unknown','仍待核实的权益或限制',true],
   ['public_terms','已公开披露的权利条款',false],
@@ -388,7 +391,7 @@ function renderDiscovery() {
       <label>拟评估的具体资产<input name="asset" maxlength="200" required list="assets-${i}"></label>
       <datalist id="assets-${i}">${r.interventions.map(name=>`<option value="${esc(name)}"></option>`).join('')}</datalist>
       <label>提名理由及证据依据<textarea required maxlength="3000" name="rationale"></textarea></label>
-      ${nominationFields.map(([key,label,required])=>`<label>${label}${required?'':'（有凭据时填写）'}<textarea name="${key}" maxlength="${key.endsWith('reference')?1000:3000}" ${required?'required':''}></textarea></label>`).join('')}
+      ${nominationFields.map(([key,label,required])=>`<label>${label}${required?'':'（可选）'}<textarea name="${key}" maxlength="${key.endsWith('reference')?1000:3000}" ${required?'required':''}></textarea></label>`).join('')}
       <button type="submit" class="btn">建立或打开尽调项目</button></form></details></article>`).join('') ||
       '<p>没有匹配记录。可放宽阶段或申办方筛选。</p>'}
       ${snapshot.cursor?'<button type="button" class="btn" id="screen-next">继续取下一页并保存新版</button>':''}`;
@@ -487,9 +490,9 @@ function renderDiscovery() {
     const entry=snapshot.items[Number(candidate.dataset.candidate)];
     const formData=new FormData(candidate);
     const nomination=Object.fromEntries(nominationFields.map(([key])=>[key,formData.get(key).trim()]));
-    for (const [terms,reference] of [['public_terms','public_reference'],['confirmed_terms','confirmation_reference']]) {
+    for (const [terms,reference] of [['public_terms','public_reference'],['confirmed_terms','confirmation_reference'],['team_capability','capability_reference']]) {
       if (Boolean(nomination[terms])!==Boolean(nomination[reference])) {
-        status.textContent='请同时填写权利条款和对应凭据位置。';
+        status.textContent=terms==='team_capability'?'请同时填写团队可投入能力和对应确认凭据。':'请同时填写权利条款和对应凭据位置。';
         candidate.elements[nomination[terms]?reference:terms].focus();
         return;
       }

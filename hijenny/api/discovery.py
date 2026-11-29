@@ -134,6 +134,9 @@ class ScreeningOrigin(BaseModel):
 
 
 class Nomination(BaseModel):
+    team_capability: str = Field(default="", max_length=3000)
+    capability_reference: str = Field(default="", max_length=1000)
+    resource_gap: str = Field(default="", max_length=3000)
     counterargument: str = Field(min_length=1, max_length=3000)
     decision_evidence: str = Field(min_length=1, max_length=3000)
     rights_needed: str = Field(min_length=1, max_length=3000)
@@ -147,6 +150,8 @@ class Nomination(BaseModel):
 
     @model_validator(mode="after")
     def check_references(self):
+        if bool(self.team_capability) != bool(self.capability_reference):
+            raise ValueError("团队可投入能力须同时登记确认凭据。")
         for terms, reference in [(self.public_terms, self.public_reference),
                                  (self.confirmed_terms, self.confirmation_reference)]:
             if bool(terms) != bool(reference):

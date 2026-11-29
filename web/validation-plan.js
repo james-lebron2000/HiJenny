@@ -59,6 +59,15 @@ function milestoneStage(phase) {
     PHASE2:'poc',PHASE3:'pivotal',PHASE4:'marketed'}[normalized] || '';
 }
 
+function nominationResources(nomination) {
+  if (!nomination) return '';
+  const confirmed=nomination.team_capability && nomination.capability_reference;
+  return `<details><summary>核对提名时的团队资源</summary>
+    <p>可投入能力 · ${esc(confirmed ? nomination.team_capability : '尚无带凭据的能力记录')}</p>
+    ${confirmed ? `<p>确认凭据 · ${esc(nomination.capability_reference)}</p>` : ''}
+    <p>待落实资源 · ${esc(nomination.resource_gap || '未登记，请复核本次验证所需人员和授权')}</p></details>`;
+}
+
 function milestoneEditor(phase) {
   const suggested=milestoneStage(phase);
   return `<details><summary>按资产成熟度拟定下一里程碑</summary>
@@ -161,6 +170,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
         <dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${resultEntry(v,data)}</details>`).join('');
       host.innerHTML=(history || '<p>本项目尚无冻结的验证方案。</p>')+validationDecisionHtml(data)+
         (data.can_edit ? `<form data-plan-editor><h3>${latest.version?'修订验证方案':'拟定首项验证'}</h3>
+        ${nominationResources(opportunity?.nomination)}
         ${milestoneEditor(projectPhase || opportunity?.phase)}
         ${draft?'<p>方案已更新。下方保留了您的草稿，请展开上方最新版核对后提交。</p>':''}
         ${validationFields.map(([key,label])=>`<label>${label}<textarea required maxlength="3000" name="${key}">${esc((draft || latest)[key] || '')}</textarea></label>`).join('')}

@@ -86,6 +86,7 @@ def test_nomination_records_evidence_and_requires_paired_rights_references(tmp_p
     store.configure(tmp_path / "nomination.db")
     store.init_db()
     fields = dict(counterargument="Selection bias", decision_evidence="Consecutive cohort",
+                  team_capability="Imaging review", capability_reference="Team approval 4", resource_gap="Reader hours",
                   rights_needed="Regional option", rights_unknown="Sublicensing",
                   public_terms="Territory A licensed", public_reference="Disclosure A, page 2",
                   confirmed_terms="Territory B option discussion", confirmation_reference="Authorized reply B, page 1")
@@ -96,7 +97,7 @@ def test_nomination_records_evidence_and_requires_paired_rights_references(tmp_p
     second = start_project(seed.model_copy(update={"nomination": None}))["project"]
     assert first["project_id"] == second["project_id"]
     assert second["meta"]["opportunity"]["nomination"] == fields
-    for key in ("public_terms", "public_reference", "confirmed_terms", "confirmation_reference", "decision_evidence"):
+    for key in ("public_terms", "public_reference", "confirmed_terms", "confirmation_reference", "decision_evidence", "team_capability", "capability_reference"):
         with pytest.raises(ValidationError):
             Nomination(**{**fields, key: " "})
 
