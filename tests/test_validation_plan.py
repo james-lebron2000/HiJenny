@@ -33,7 +33,12 @@ def test_freeze_retry_revision_scope_and_history(tmp_path, monkeypatch):
                  cost_share="Split per annex", result_rights="Internal review", decision_authority="Both sign",
                  reference="Signed annex v2")
     assert save(dict(fields, expected_version=1, joint_development={**terms, "reference": " "})).status_code == 422
-    assert save(dict(fields, expected_version=1, cost="USD 200, proposed", joint_development=terms)).status_code == 200
+    assessment = dict(population="Prespecified analysis set", treatment="Study arm", comparator="Control",
+                      endpoint="Mean score difference in points", timepoint="Week 12",
+                      decision_rule="Per protocol criterion including uncertainty", reference="Protocol v2 section 4")
+    assert save(dict(fields, expected_version=1, clinical_assessment={**assessment, "comparator": " "})).status_code == 422
+    assert save(dict(fields, expected_version=1, cost="USD 200, proposed", joint_development=terms,
+                     clinical_assessment=assessment)).status_code == 200
     reader = {**headers, "X-Project-Role": "reader"}
     history = client.get(url, headers=reader).json()
     assert not history["can_edit"]
@@ -41,6 +46,8 @@ def test_freeze_retry_revision_scope_and_history(tmp_path, monkeypatch):
     assert history["versions"][1]["after"]["cost"] == fields["cost"]
     assert history["versions"][1]["actor"] == "editor1"
     assert history["versions"][0]["after"]["joint_development"] == terms
+    assert history["versions"][0]["after"]["clinical_assessment"] == assessment
+    assert "clinical_assessment" not in history["versions"][1]["after"]
     assert "joint_development" not in history["versions"][1]["after"]
     assert client.post(url, json=fields, headers=reader).status_code == 403
     assert client.get(url, headers={**reader, "X-Org-Id": "ORG_B"}).status_code == 404

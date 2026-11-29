@@ -549,7 +549,18 @@ class JointDevelopmentTerms(BaseModel):
     reference: PlanText
 
 
+class ClinicalAssessment(BaseModel):
+    population: PlanText
+    treatment: PlanText
+    comparator: PlanText
+    endpoint: PlanText
+    timepoint: PlanText
+    decision_rule: PlanText
+    reference: PlanText
+
+
 class ValidationPlan(BaseModel):
+    clinical_assessment: ClinicalAssessment | None = None
     joint_development: JointDevelopmentTerms | None = None
     cash_budget: ValidationCash | None = None
     milestone: Literal["preclinical", "early", "poc", "pivotal", "marketed"] | None = None

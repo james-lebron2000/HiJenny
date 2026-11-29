@@ -88,6 +88,20 @@ function cashPayload(form, key) {
   return fields;
 }
 
+const clinicalAssessmentLabels={population:'目标人群与分析集',treatment:'待评估治疗及剂量',comparator:'对照或参照依据',
+  endpoint:'主要终点、效应量与单位',timepoint:'观察时点或时间窗',decision_rule:'预定门槛、方向及不确定性处理',reference:'方案或统计分析计划的位置与版本'};
+
+function clinicalAssessmentEditor(assessment) {
+  return `<label><input type="checkbox" data-clinical-toggle ${assessment?'checked':''}> 指定本次临床验证的主要比较</label>
+    <fieldset data-clinical-fields ${assessment?'':'hidden disabled'}><legend>结果揭晓前锁定的临床问题</legend>
+    ${Object.entries(clinicalAssessmentLabels).map(([key,label])=>
+      `<label>${label}<input required maxlength="3000" name="clinical_${key}" value="${esc(assessment?.[key] || '')}"></label>`).join('')}</fieldset>`;
+}
+
+function clinicalAssessmentLines(assessment) {
+  return assessment?Object.entries(clinicalAssessmentLabels).map(([key,label])=>label+'：'+assessment[key]):[];
+}
+
 const jointTermLabels={buyer_role:'我方交付与责任人',partner_role:'合作方名称、交付与责任人',
   cost_share:'费用分担与超支审批',result_rights:'验证结果的使用和披露权益',
   decision_authority:'谁有权决定继续投入、暂停或退出',reference:'条款依据、版本和位置'};
@@ -314,7 +328,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       state=data;
       const latest=data.versions[0]?.after || {};
       const history=data.versions.map(v=>`<details data-plan-version="${esc(v.event_id)}"><summary>版本 ${v.after.version} · ${esc(v.actor)} · ${esc(fmtDate(v.ts))}</summary>
-        ${v.after.milestone ? `<p>本次验证对应里程碑 · ${esc(milestoneGuides[v.after.milestone][0])}</p>` : ''}${v.after.cash_budget ? `<p>冻结现金预算 · ${esc(v.after.cash_budget.amount)} ${esc(v.after.cash_budget.currency)}</p>` : ''}<dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${jointTermLines(v.after.joint_development).map(line=>`<p>${esc(line)}</p>`).join('')}${v.after.seller_reply?`<p>引用卖方答复 · ${esc(sellerReplyCitation(v.after.seller_reply))}</p>`:''}${resultEntry(v,data)}</details>`).join('');
+        ${v.after.milestone ? `<p>本次验证对应里程碑 · ${esc(milestoneGuides[v.after.milestone][0])}</p>` : ''}${v.after.cash_budget ? `<p>冻结现金预算 · ${esc(v.after.cash_budget.amount)} ${esc(v.after.cash_budget.currency)}</p>` : ''}<dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${[...clinicalAssessmentLines(v.after.clinical_assessment),...jointTermLines(v.after.joint_development)].map(line=>`<p>${esc(line)}</p>`).join('')}${v.after.seller_reply?`<p>引用卖方答复 · ${esc(sellerReplyCitation(v.after.seller_reply))}</p>`:''}${resultEntry(v,data)}</details>`).join('');
       host.innerHTML=(history || '<p>本项目尚无冻结的验证方案。</p>')+validationDecisionHtml(data)+
         (data.can_edit ? `<form data-plan-editor><h3>${latest.version?'修订验证方案':'拟定首项验证'}</h3>
         ${data.seller_replies?.length ? `<label>引用本项目卖方答复（可选）<select name="reply_id"><option value="">不引用</option>
@@ -325,6 +339,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
         ${milestoneEditor(projectPhase || opportunity?.phase,(draft || latest).milestone)}
         ${validationEconomicsEditor()}
         ${cashEditor('冻结现金预算',(draft || latest).cash_budget)}
+        ${clinicalAssessmentEditor((draft || latest).clinical_assessment)}
         ${jointTermsEditor((draft || latest).joint_development)}
         ${draft?'<p>方案已更新。下方保留了您的草稿，请展开上方最新版核对后提交。</p>':''}
         ${validationFields.map(([key,label])=>`<label>${label}<textarea required maxlength="3000" name="${key}">${esc((draft || latest)[key] || '')}</textarea></label>`).join('')}
@@ -367,6 +382,8 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       if (!form) return;
       const jointToggle=form.querySelector('[data-joint-toggle]'),jointFields=form.querySelector('[data-joint-fields]');
       jointToggle.onchange=()=>{jointFields.hidden=jointFields.disabled=!jointToggle.checked;};
+      const clinicalToggle=form.querySelector('[data-clinical-toggle]'),clinicalFields=form.querySelector('[data-clinical-fields]');
+      clinicalToggle.onchange=()=>{clinicalFields.hidden=clinicalFields.disabled=!clinicalToggle.checked;};
       bindValidationEconomics(form);
       if (!draft && !latest.version && opportunity?.nomination) {
         form.elements.materials.value=opportunity.nomination.decision_evidence || '';
@@ -403,6 +420,13 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       form.onsubmit=async event=>{
         event.preventDefault();
         const fields=cashPayload(form,'cash_budget');
+        if (clinicalToggle.checked) {
+          fields.clinical_assessment={};
+          for (const key of Object.keys(clinicalAssessmentLabels)) {
+            fields.clinical_assessment[key]=fields['clinical_'+key];
+            delete fields['clinical_'+key];
+          }
+        }
         if (jointToggle.checked) {
           fields.joint_development={};
           for (const key of ['status',...Object.keys(jointTermLabels)]) {
