@@ -174,6 +174,24 @@ def replay(url, browser):
     expect(progress).to_contain_text("Synthetic rights_unknown")
     progress.locator("[data-next=rights]").click()
     expect(clinical.locator("#nomination-questions + div a").first).to_be_visible()
+    plans_url = f"{url}/api/projects/{asset_project}/validation-plans"
+    overview = clinical.request.get(plans_url).json()
+    rights = overview["nomination_followups"]["nomination:rights"]
+    followup_url = f"{url}/api/projects/{asset_project}/followup/{rights['question_id']}"
+    for revision, action in enumerate([{"kind": "request", "note": "Synthetic rights request"},
+                                      {"kind": "reply", "document_id": overview["documents"][0]["document_id"],
+                                       "locator": "Schedule 2", "note": "Synthetic rights reply"}]):
+        saved = clinical.request.post(followup_url, data={**action, "revision": revision, "actor": "BD"})
+        assert saved.ok, saved.text()
+    clinical.reload()
+    rights_link = progress.get_by_role("link", name="权益核查 · 待内部复核")
+    expect(rights_link).to_be_visible()
+    expect(progress).to_contain_text("Schedule 2")
+    expect(progress.get_by_role("link", name="首项验证资料 · 待发起资料请求")).to_be_visible()
+    rights_link.click()
+    expect(clinical.locator("#bd-question")).to_have_value(rights["question_id"])
+    expect(clinical.get_by_text("Synthetic rights reply", exact=False).first).to_be_visible()
+    clinical.goto(project_url)
     progress.locator("[data-next=plan]").click()
     plan = clinical.locator("[data-plan-editor]")
     plan.get_by_text("按资产成熟度拟定下一里程碑").click()
@@ -204,7 +222,9 @@ def replay(url, browser):
     expect(economics.locator("[data-estimate]")).to_contain_text("验证总成本上限：200")
     economics.locator("[data-adopt]").click()
     plan.locator("[name=actor]").fill("Clinical lead")
-    plan.locator("button[type=submit]").click()
+    with clinical.expect_response(lambda r: r.url == plans_url and r.request.method == "POST", timeout=4000) as freeze:
+        plan.locator("button[type=submit]").click()
+    assert freeze.value.ok, freeze.value.text()
     clinical.get_by_text("版本 1 · Clinical lead", exact=False).click()
     clinical.get_by_text("登记本版观察结果").click()
     result = clinical.locator("[data-result-plan]")

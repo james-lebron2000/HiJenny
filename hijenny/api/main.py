@@ -1231,11 +1231,23 @@ def create_app() -> FastAPI:
             results = store.list_review_events(session, project_id, limit=None, entity_type="validation_result")
             reviews = store.list_review_events(session, project_id, limit=None, entity_type="validation_review")
             decisions = store.list_review_events(session, project_id, limit=None, entity_type="validation_decision")
-            replies = store.list_review_events(session, project_id, limit=None, entity_type="bd_followup", action="reply")
+            history = diligence.histories(session, project_id)
+            replies = sorted((e for events in history.values() for e in events if e["action"] == "reply"),
+                             key=lambda e: e["ts"], reverse=True)
+            nomination_followups = {}
+            for q in store.list_questions(session, project_id):
+                if q["dedup_key"] not in {"nomination:rights", "nomination:validation"}:
+                    continue
+                question_events = history.get(q["question_id"], [])
+                latest_reply = next((e for e in reversed(diligence.active_cycle(question_events)) if e["action"] == "reply"), None)
+                nomination_followups[q["dedup_key"]] = {
+                    "question_id": q["question_id"], "stage": diligence.followup_stage(q, question_events),
+                    "latest_reply_id": latest_reply["event_id"] if latest_reply else None,
+                }
             documents = [dict(file_url=_stored_path_url(doc), **{k: doc[k] for k in
                               ("document_id", "filename", "version", "is_latest", "supersedes")})
                          for doc in store.list_documents(session, project_id)]
-        return {"documents": documents, "seller_replies": replies, "decisions": sorted(decisions, key=lambda e: e["after"]["version"], reverse=True), "reviews": reviews, "results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
+        return {"nomination_followups": nomination_followups, "documents": documents, "seller_replies": replies, "decisions": sorted(decisions, key=lambda e: e["after"]["version"], reverse=True), "reviews": reviews, "results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
                 "can_edit": not config.REQUIRE_PROJECT_ROLE or request.headers.get("X-Project-Role") == "editor",
                 "gateway_user": gateway_user(request) if config.REQUIRE_REVIEW_ACTOR else None}
 

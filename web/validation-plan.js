@@ -120,7 +120,7 @@ function decisionTasks(data,opportunity) {
   const latest=data.versions[0];
   if (!latest) {
     const nomination=opportunity?.nomination;
-    if (data.can_edit && nomination?.rights_unknown) {
+    if (data.can_edit && nomination?.rights_unknown && !data.nomination_followups?.['nomination:rights']) {
       tasks.push({label:'核查提名时待确认的权益',target:'rights',detail:nomination.rights_unknown});
     }
     tasks.push({label:'拟定首项验证方案',target:'plan',detail:nomination?.counterargument
@@ -156,6 +156,16 @@ function decisionTasks(data,opportunity) {
   return tasks;
 }
 
+function nominationFollowupLinks(data,projectId) {
+  return Object.entries(data.nomination_followups || {}).map(([key,item])=>{
+    const title=key==='nomination:rights'?'权益核查':'首项验证资料';
+    const reply=data.seller_replies.find(e=>e.event_id===item.latest_reply_id && e.entity_id===item.question_id);
+    const route='#/followup?'+new URLSearchParams({project:projectId,question:item.question_id});
+    return `<p><a href="${esc(route)}">${title} · ${esc(bdStages[item.stage] || item.stage)}</a>`+
+      (reply?`<br>本轮最近答复 · ${esc(reply.after.filename)} · ${esc(reply.after.locator)}`:'')+'</p>';
+  }).join('');
+}
+
 function bindValidationPlan(section,projectId,opportunity,projectPhase) {
   const url='/api/projects/'+encodeURIComponent(projectId)+'/validation-plans';
   const host=section.querySelector('div');
@@ -166,6 +176,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
     const tasks=decisionTasks(state,opportunity);
     summary.innerHTML='<h2>项目决策进度</h2>'+
       (latest?`<p>最近登记的决定 · v${latest.version} · ${decisionActions[latest.action]}<br>下一里程碑 · ${esc(latest.updated.next_milestone)}</p><button type="button" data-next="decision">查看决定记录</button>`:'')+
+      nominationFollowupLinks(state,projectId)+
       tasks.map(t=>`<p><button type="button" data-next="${t.target}" data-record="${esc(t.id || '')}">${t.label}</button> · ${esc(t.detail)}</p>`).join('');
   }
   summary.onclick=e=>{
