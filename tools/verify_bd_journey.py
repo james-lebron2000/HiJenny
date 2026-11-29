@@ -347,6 +347,21 @@ def replay(url, browser):
     expect(clinical.locator("[data-plan-version]")).to_contain_text("Schedule 2")
     clinical.locator("#decision-next > [data-next=decision]").click()
     clinical.get_by_text("决定 v1 · 补充验证", exact=False).click()
+    disclosure = clinical.locator("[data-partner-statements]")
+    disclosure.locator("summary").click()
+    statement = disclosure.locator("form")
+    for key, value in {"recipient": "Synthetic partner", "wording": "Synthetic approved wording",
+                       "scope": "Partner diligence under NDA", "locator": "Table 4",
+                       "permission_reference": "Synthetic written permission v2 p.2", "actor": "BD lead"}.items():
+        statement.locator(f"[name={key}]").fill(value)
+    with clinical.expect_request("**/partner-statements") as submitted:
+        statement.locator("button[type=submit]").click()
+    expect(disclosure.locator("[data-statement-list]")).to_contain_text("Synthetic approved wording")
+    assert bd.request.post(submitted.value.url, data=submitted.value.post_data_json).ok
+    saved_statements = bd.request.get(plans_url).json()["partner_statements"]
+    assert len(saved_statements) == 1
+    assert saved_statements[0]["after"]["source_document"]["filename"] == fixture.name
+    assert saved_statements[0]["after"]["permission_reference"] == "Synthetic written permission v2 p.2"
     with clinical.expect_download() as download:
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")

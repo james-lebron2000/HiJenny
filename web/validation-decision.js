@@ -45,6 +45,25 @@ function decisionReport(data, projectId, decision) {
   ].join('\n');
 }
 
+function partnerStatementRecord(event) {
+  const s=event.after;
+  return `<article><strong>${esc(s.recipient)}</strong><p>准许披露的措辞 · ${esc(s.wording)}</p><p>用途与限制 · ${esc(s.scope)}</p>
+    <p>核对依据 · ${esc(s.source_document?.filename || s.source)} · ${esc(s.locator)}<br>书面披露许可 · ${esc(s.permission_reference)}
+    <br>登记 · ${esc(event.actor)} · ${esc(fmtDate(event.ts))}</p></article>`;
+}
+
+function partnerStatementPanel(event,data) {
+  const entries=(data.partner_statements || []).filter(x=>x.entity_id===event.event_id);
+  const result=data.results.find(r=>r.event_id===event.entity_id);
+  return `<details data-partner-statements><summary>对外授权 · 伙伴披露措辞</summary>
+    <div data-statement-list>${entries.map(partnerStatementRecord).join('')}</div>
+    ${data.can_edit && result?`<form data-partner-statement="${esc(event.event_id)}"><p>核对本版结果 · ${esc(result.after.observations)}<br>
+    原始依据 · ${esc(result.after.source_document?.filename || result.after.source)}</p>
+    ${[['recipient','获准接收的合作方'],['wording','获准披露的准确措辞'],['scope','允许的用途、期限和限制'],['locator','支持该措辞的原文位置'],['permission_reference','披露许可文件、版本及位置']].map(([k,v])=>`<label>${v}<textarea name="${k}" required maxlength="3000"></textarea></label>`).join('')}
+    <label>登记人<input name="actor" required maxlength="120" value="${esc(data.gateway_user || '')}" ${data.gateway_user?'readonly':''}></label>
+    <button type="submit">保存披露措辞至项目</button><p role="status"></p></form>`:''}</details>`;
+}
+
 function validationDecisionHtml(data) {
   const reviewed=data.results.filter(r=>data.reviews.some(v=>v.entity_id===r.event_id));
   const latest=data.decisions[0]?.after;
@@ -56,7 +75,7 @@ function validationDecisionHtml(data) {
       ${d===latest && d.priority?.outcome==='switch'?`<a href="#/discovery?${esc(new URLSearchParams({decisionProject:data.projectId,decision:e.event_id}).toString())}">按此决定打开备选资产尽调草稿</a>`:''}
       <p>结果编号 · ${esc(e.entity_id)}</p>
       ${data.reviews.filter(r=>d.review_ids.includes(r.event_id)).map(resultReviewLine).join('')}
-      <dl>${Object.entries(decisionPositions).map(([key,label])=>`<dt>${label}</dt><dd>决定前 · ${esc(d.previous[key])}<br>决定后 · ${esc(d.updated[key])}</dd>`).join('')}</dl><button type="button" class="btn" data-decision-report="${esc(e.event_id)}">下载本版内部评审记录</button><p role="status"></p></details>`;
+      <dl>${Object.entries(decisionPositions).map(([key,label])=>`<dt>${label}</dt><dd>决定前 · ${esc(d.previous[key])}<br>决定后 · ${esc(d.updated[key])}</dd>`).join('')}</dl><button type="button" class="btn" data-decision-report="${esc(e.event_id)}">下载本版内部评审记录</button><p role="status"></p>${partnerStatementPanel(e,data)}</details>`;
   }).join('');
   const form=data.can_edit && reviewed.length ? `<form data-decision-editor>
     <p>按负责人已签署的原件登记决定。请核对所选回执的全部复核意见。</p>
@@ -75,6 +94,25 @@ function validationDecisionHtml(data) {
 }
 
 function bindDecisionEditor(host,data,projectId,onChange) {
+  for (const entry of host.querySelectorAll('[data-partner-statement]')) {
+    let submission=crypto.randomUUID();
+    entry.onsubmit=async event=>{
+      event.preventDefault();
+      const submit=entry.querySelector('button');submit.disabled=true;
+      try {
+        const saved=await api('/api/projects/'+encodeURIComponent(projectId)+'/decisions/'+encodeURIComponent(entry.dataset.partnerStatement)+'/partner-statements',
+          jsonOptions('POST',{...Object.fromEntries(new FormData(entry)),submission_id:submission}));
+        data.partner_statements ||= [];
+        if (!data.partner_statements.some(x=>x.event_id===saved.event_id)) {
+          data.partner_statements.unshift(saved);
+          entry.parentElement.querySelector('[data-statement-list]').insertAdjacentHTML('afterbegin',partnerStatementRecord(saved));
+        }
+        entry.reset();submission=crypto.randomUUID();
+        entry.querySelector('[role=status]').textContent='已存入项目，供内部核对。';
+      } catch(error) {entry.querySelector('[role=status]').textContent=error.message;}
+      finally {submit.disabled=false;}
+    };
+  }
   for (const button of host.querySelectorAll('[data-decision-report]')) {
     button.onclick=()=>{
       try {

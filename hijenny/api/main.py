@@ -564,6 +564,16 @@ class DecisionPosition(BaseModel):
     next_milestone: PlanText
 
 
+class PartnerStatement(BaseModel):
+    submission_id: UUID
+    recipient: PlanText
+    wording: PlanText
+    scope: PlanText
+    locator: PlanText
+    permission_reference: PlanText
+    actor: str = Field(min_length=1, max_length=120)
+
+
 class PriorityAssessment(BaseModel):
     outcome: Literal["keep", "switch", "hold_both", "uncertain"]
     basis: PlanText
@@ -1282,7 +1292,8 @@ def create_app() -> FastAPI:
             documents = [dict(file_url=_stored_path_url(doc), **{k: doc[k] for k in
                               ("document_id", "filename", "version", "is_latest", "supersedes")})
                          for doc in store.list_documents(session, project_id)]
-        return {"nomination_followups": nomination_followups, "documents": documents, "seller_replies": replies, "decisions": sorted(decisions, key=lambda e: e["after"]["version"], reverse=True), "reviews": reviews, "results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
+            partner_statements = store.list_review_events(session, project_id, limit=None, entity_type="partner_statement")
+        return {"partner_statements": partner_statements, "nomination_followups": nomination_followups, "documents": documents, "seller_replies": replies, "decisions": sorted(decisions, key=lambda e: e["after"]["version"], reverse=True), "reviews": reviews, "results": results, "versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
                 "can_edit": not config.REQUIRE_PROJECT_ROLE or request.headers.get("X-Project-Role") == "editor",
                 "gateway_user": gateway_user(request) if config.REQUIRE_REVIEW_ACTOR else None}
 
@@ -1421,6 +1432,34 @@ def create_app() -> FastAPI:
             }
             return store.log_review_event(session, project_id, "validation_decision", result_id, actor,
                                           "register_signed_decision", after=fields)
+
+    @project_api.post("/api/projects/{project_id}/decisions/{decision_id}/partner-statements")
+    def record_partner_statement(request: Request, project_id: str, decision_id: str, payload: PartnerStatement):
+        actor = review_actor(request, payload.actor.strip())
+        if not actor:
+            raise HTTPException(422, "请填写登记人。")
+        fields = payload.model_dump(mode="json", exclude={"actor"})
+        with store.session_scope() as session:
+            session.execute(text("BEGIN IMMEDIATE"))
+            _project_or_404(session, project_id)
+            decisions = store.list_review_events(session, project_id, entity_type="validation_decision", event_id=decision_id)
+            if not decisions:
+                raise HTTPException(404, "本项目中找不到指定签决。")
+            result_id = decisions[0]["entity_id"]
+            results = store.list_review_events(session, project_id, entity_type="validation_result", event_id=result_id)
+            if not results:
+                raise HTTPException(409, "签决引用的验证结果缺失。")
+            fields.update(result_id=result_id, source=results[0]["after"]["source"],
+                          source_document=results[0]["after"].get("source_document"),
+                          decision_version=decisions[0]["after"]["version"])
+            prior = store.list_review_events(session, project_id, limit=None, entity_type="partner_statement", entity_id=decision_id)
+            for event in prior:
+                if event["after"]["submission_id"] == fields["submission_id"]:
+                    if event["after"] == fields and event["actor"] == actor:
+                        return event
+                    raise HTTPException(409, "此登记编号已用于其他内容。")
+            return store.log_review_event(session, project_id, "partner_statement", decision_id, actor,
+                                          "record_disclosure_wording", after=fields)
 
     @project_api.get("/api/projects/{project_id}/decisions/{decision_id}/alternative")
     def alternative_handoff(project_id: str, decision_id: str):
