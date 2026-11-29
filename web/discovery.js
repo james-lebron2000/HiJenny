@@ -252,6 +252,8 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
       };
     }
   }
+  const appraisalLink=id=>'#/discovery?'+new URLSearchParams({reviewProject:project,snapshot:snapshot.id,appraisal:id});
+  let linkedReview=hashParams().get('appraisal');
   let historyVersion=0;
   async function showHistory() {
     const view=history.querySelector('div'),version=++historyVersion;
@@ -263,14 +265,39 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
         <small>${esc(model)} · ${esc(fmtDate(ts))}</small>${appraisalForm(run_id,q)}</article>`).join('');
       view.innerHTML=`<p>待评审 ${queue.pending.length} 条 · 已评审 ${queue.reviewed_questions} 条</p>`+pending+queue.reviews.map(e=>{
         const r=e.after,q=r.question;
-        return `<article><strong>${esc(q.nct)} · ${labels[r.verdict]}</strong><p>${esc(q.question)}</p>
+        return `<article tabindex="-1" data-reviewed-question="${esc(e.event_id)}"><strong>${esc(q.nct)} · ${labels[r.verdict]}</strong><p>${esc(q.question)}</p>
           <p>模型 · ${esc(r.model)} · ${esc(q.quote)}</p>${q.endpoint_quote?`<p>终点原文 · ${esc(q.endpoint_quote)}</p>`:''}
-          <p>评审依据 · ${esc(r.basis)}</p><small>${esc(e.actor)} · ${esc(fmtDate(e.ts))}</small></article>`;
+          <p>评审依据 · ${esc(r.basis)}</p><small>${esc(e.actor)} · ${esc(fmtDate(e.ts))}</small> · <a href="${esc(appraisalLink(e.event_id))}" target="_blank" rel="noopener noreferrer">定位本条评审</a>
+          ${r.verdict==='investigate' && complete?`<button type="button" data-adopt-appraisal="${esc(e.event_id)}">将已评审问题加入对应候选的提名草稿</button><p role="status"></p>`:''}</article>`;
       }).join('');
       bindAppraisals(view);
+      for (const adopt of view.querySelectorAll('[data-adopt-appraisal]')) adopt.onclick=()=>{
+        const e=queue.reviews.find(item=>item.event_id===adopt.dataset.adoptAppraisal);
+        const q=e.after.question,index=snapshot.items.findIndex(row=>row.id===q.nct);
+        const form=panel.parentElement.querySelector(`form[data-candidate="${index}"]`);
+        const status=adopt.nextElementSibling;
+        if (!form) {status.textContent='当前页面未显示对应候选，请重新打开本版候选集。';return;}
+        const field=form.elements.decision_evidence;
+        const reference=appraisalLink(e.event_id);
+        const citation=[q.nct+' · 已评审待核问题 · '+q.question,'评审人 · '+e.actor,
+          '继续核查的依据 · '+e.after.basis,'原问题、模型及引文 · '+reference].join('\n');
+        const value=[field.value,citation].filter(Boolean).join('\n');
+        if (field.value.includes(citation)) {status.textContent='本条评审已经引用。';return;}
+        if (value.length>field.maxLength) {status.textContent='提名草稿空间不足，请整理已有内容。';return;}
+        field.value=value;
+        form.closest('details').open=true;
+        field.focus();status.textContent='已加入该候选的待核问题。';
+      };
+      if (linkedReview) {
+        const record=view.querySelector(`[data-reviewed-question="${CSS.escape(linkedReview)}"]`);
+        if (record) record.focus();
+        else view.insertAdjacentHTML('afterbegin','<p role="status">本版候选集中找不到指定评审。</p>');
+        linkedReview=null;
+      }
     } catch(error) {if (version===historyVersion) view.textContent=error.message;}
   }
   history.ontoggle=()=>{if (history.open) showHistory();};
+  if (linkedReview) {panel.open=true;history.open=true;}
   const setBusy=value=>{button.disabled=value;if (complete) complete.disabled=value;};
   let generation=0;
   left.onchange=right.onchange=()=>{generation++;body.replaceChildren();setBusy(false);};

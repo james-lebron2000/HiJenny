@@ -165,7 +165,7 @@ def replay(url, browser):
     judgements = []
     def save_review(route):
         data = route.request.post_data_json
-        judgements.append({"actor": data["actor"], "ts": "2026-11-30T01:00:00Z", "after": {
+        judgements.append({"event_id": "review-"+data["nct"], "actor": data["actor"], "ts": "2026-11-30T01:00:00Z", "after": {
             **data, "model": "Synthetic gateway", "question": {"nct": data["nct"],
             "question": "Which source would resolve this?", "quote": "Synthetic citation"}}})
         route.fulfill(json=judgements[-1])
@@ -202,6 +202,18 @@ def replay(url, browser):
     pending.locator("[name=actor]").fill("Second reviewer")
     pending.locator("button[type=submit]").click()
     expect(history).to_contain_text("待评审 0 条 · 已评审 2 条")
+    expect(history.locator("[data-adopt-appraisal]")).to_have_count(1)
+    history.locator("[data-adopt-appraisal]").click()
+    field = handoff.locator('form[data-candidate="1"] [name=decision_evidence]')
+    note = field.input_value()
+    assert "已有初步人体数据" in note and "Synthetic new evidence request p.2" in note and "Second reviewer" in note
+    history.locator("[data-adopt-appraisal]").click()
+    assert field.input_value() == note
+    assert "Second reviewer" not in handoff.locator('form[data-candidate="0"] [name=decision_evidence]').input_value()
+    reference = history.locator('[data-reviewed-question="review-NCT00000003"] a').get_attribute("href")
+    assert reference in note
+    handoff.goto(url + "/" + reference)
+    expect(handoff.locator('[data-reviewed-question="review-NCT00000003"]')).to_be_focused()
     handoff.close()
     compare.locator('[data-question-id="NCT00000001"]').click()
     assert "Synthetic gateway 建议核查" in nomination.locator("[name=decision_evidence]").input_value()
