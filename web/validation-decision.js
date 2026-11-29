@@ -23,10 +23,10 @@ function validationDecisionHtml(data) {
     ${Object.entries(decisionPositions).map(([k,v])=>`<label>${v} · 决定前<textarea required maxlength="3000" name="before_${k}" ${latest?'readonly':''}>${esc(latest?.updated[k] || '')}</textarea></label>
     <label>${v} · 决定后<textarea required maxlength="3000" name="after_${k}">${esc(latest?.updated[k] || '')}</textarea></label>`).join('')}
     <button class="btn" type="submit">登记已签决定</button><p role="status"></p></form>` : '';
-  return `<details><summary>负责人决定与开发计划（${data.decisions.length}）</summary>${history}${form || (!reviewed.length?'<p>登记结果并完成独立复核后可记录决定。</p>':'')}</details>`;
+  return `<details data-decisions><summary>负责人决定与开发计划（${data.decisions.length}）</summary>${history}${form || (!reviewed.length?'<p>登记结果并完成独立复核后可记录决定。</p>':'')}</details>`;
 }
 
-function bindDecisionEditor(host,data,projectId) {
+function bindDecisionEditor(host,data,projectId,onChange) {
   const form=host.querySelector('[data-decision-editor]');
   if (!form) return;
   const selectedReviews=()=>data.reviews.filter(r=>r.entity_id===form.elements.result_id.value);
@@ -47,7 +47,8 @@ function bindDecisionEditor(host,data,projectId) {
       data.decisions.unshift(receipt);
       const box=form.closest('details');box.outerHTML=validationDecisionHtml(data);
       host.querySelector('[data-decision-editor]').closest('details').open=true;
-      bindDecisionEditor(host,data,projectId);
+      onChange();
+      bindDecisionEditor(host,data,projectId,onChange);
     } catch (error) {form.querySelector('[role=status]').textContent=error.message;button.disabled=false;}
   };
 }

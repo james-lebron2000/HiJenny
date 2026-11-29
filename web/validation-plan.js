@@ -28,7 +28,7 @@ function validationResultHtml(event,data) {
     <label>复核人<input required name="actor" maxlength="120" value="${esc(data.gateway_user || '')}" ${data.gateway_user?'readonly':''}></label>
     <button class="btn" type="submit">保存复核意见</button><p role="status"></p></form></details>` : '';
   const r=event.after;
-  return `<article><h4>结果回执 · ${validationOutcomes[r.outcome]} · <span data-review-state>${reviews.length?'已有复核意见':'待独立复核'}</span></h4>
+  return `<article data-result-record="${esc(event.event_id)}"><h4>结果回执 · ${validationOutcomes[r.outcome]} · <span data-review-state>${reviews.length?'已有复核意见':'待独立复核'}</span></h4>
     <p>登记人 ${esc(event.actor)} · ${esc(fmtDate(event.ts))} · 资料截止 ${esc(r.data_cutoff)}</p>
     <dl>${resultFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(r[key])}</dd>`).join('')}
     <dt>冻结方案预定的行动</dt><dd>${esc(r.planned_action)}</dd></dl><div data-review-list>${reviews.map(resultReviewLine).join('')}</div>${form}</article>`;
@@ -45,9 +45,58 @@ function resultEntry(plan,data) {
     <button class="btn" type="submit">保存结果回执</button><p role="status"></p></form></details>` : '')+'</section>';
 }
 
+function decisionTasks(data) {
+  const tasks=[];
+  const latest=data.versions[0];
+  if (!latest) return [{label:'拟定首项验证方案',target:'plan',detail:'先确定关键问题、判定标准及三种结果的行动。'}];
+  if (!data.results.some(r=>r.entity_id===latest.event_id)) {
+    tasks.push({label:'登记最新方案的结果',target:'version',id:latest.event_id,
+      detail:`v${latest.after.version} · ${latest.after.question} · 负责人 ${latest.after.owner}`});
+  }
+  for (const result of data.results) {
+    const id=result.event_id;
+    const reviews=data.reviews.filter(r=>r.entity_id===id);
+    const decision=data.decisions.find(d=>d.entity_id===id);
+    const detail=`方案 v${result.after.plan_version} · 资料截止 ${result.after.data_cutoff} · ${result.actor}`;
+    if (!reviews.length) tasks.push({label:'待独立复核',target:'result',id,detail});
+    else if (!decision) tasks.push({label:'核对复核意见与负责人决定',target:'decision',id,detail});
+    else if (reviews.some(r=>!decision.after.review_ids.includes(r.event_id))) {
+      tasks.push({label:'已登记决定后有新增复核意见',target:'decision',id,detail});
+    }
+  }
+  return tasks;
+}
+
 function bindValidationPlan(section,projectId,opportunity) {
   const url='/api/projects/'+encodeURIComponent(projectId)+'/validation-plans';
   const host=section.querySelector('div');
+  const summary=section.parentElement.querySelector('#decision-next');
+  let state;
+  function displayProgress() {
+    const latest=state.decisions[0]?.after;
+    const tasks=decisionTasks(state);
+    summary.innerHTML='<h2>项目决策进度</h2>'+
+      (latest?`<p>最近登记的决定 · v${latest.version} · ${decisionActions[latest.action]}<br>下一里程碑 · ${esc(latest.updated.next_milestone)}</p><button type="button" data-next="decision">查看决定记录</button>`:'')+
+      tasks.map(t=>`<p><button type="button" data-next="${t.target}" data-record="${esc(t.id || '')}">${t.label}</button> · ${esc(t.detail)}</p>`).join('');
+  }
+  summary.onclick=e=>{
+    const button=e.target.closest('[data-next]');
+    if (!button) return;
+    section.open=true;
+    const id=button.dataset.record;
+    const kind=button.dataset.next;
+    let dest=host.querySelector('[data-plan-editor]') || host;
+    if (kind==='version') dest=host.querySelector(`[data-plan-version="${CSS.escape(id)}"]`);
+    if (kind==='result') dest=host.querySelector(`[data-result-record="${CSS.escape(id)}"]`);
+    if (kind==='decision') {
+      dest=host.querySelector('[data-decisions]');
+      const picker=dest.querySelector('[name=result_id]');
+      if (id && picker) {picker.value=id;picker.dispatchEvent(new Event('change'));}
+      if (id && !picker) dest=host.querySelector(`[data-result-record="${CSS.escape(id)}"]`);
+    }
+    for (let node=dest;node && node!==section;node=node.parentElement) if (node.tagName==='DETAILS') node.open=true;
+    dest?.scrollIntoView({block:'start'});
+  };
   host.addEventListener('submit',async event=>{
     const form=event.target.closest('form[data-review-result]');
     if (!form) return;
@@ -61,8 +110,19 @@ function bindValidationPlan(section,projectId,opportunity) {
       const list=article.querySelector('[data-review-list]');
       if (!list.querySelector(`[data-review-id="${CSS.escape(review.event_id)}"]`)) list.insertAdjacentHTML('afterbegin',resultReviewLine(review));
       article.querySelector('[data-review-state]').textContent='已有复核意见';
+      if (!state.reviews.some(r=>r.event_id===review.event_id)) state.reviews.unshift(review);
+      const picker=host.querySelector('[data-decision-editor] [name=result_id]');
+      if (!picker) {
+        host.querySelector('[data-decisions]').outerHTML=validationDecisionHtml(state);
+        bindDecisionEditor(host,state,projectId,displayProgress);
+      } else if (![...picker.options].some(o=>o.value===review.entity_id)) {
+        const r=state.results.find(r=>r.event_id===review.entity_id);
+        picker.add(new Option(`方案 v${r.after.plan_version} · ${r.after.data_cutoff} · ${r.actor} · ${r.event_id}`,r.event_id));
+      }
+      if (picker?.value===review.entity_id) picker.dispatchEvent(new Event('change'));
+      displayProgress();
       form.reset();
-      form.querySelector('[role=status]').textContent='意见已登记。刷新项目后可登记负责人决定。';
+      form.querySelector('[role=status]').textContent='意见已登记。';
     } catch (error) {form.querySelector('[role=status]').textContent=error.message;}
     finally {button.disabled=false;}
   });
@@ -72,8 +132,9 @@ function bindValidationPlan(section,projectId,opportunity) {
       const data=await api(url);
       if (!host.isConnected) return;
       loaded=true;
+      state=data;
       const latest=data.versions[0]?.after || {};
-      const history=data.versions.map(v=>`<details><summary>版本 ${v.after.version} · ${esc(v.actor)} · ${esc(fmtDate(v.ts))}</summary>
+      const history=data.versions.map(v=>`<details data-plan-version="${esc(v.event_id)}"><summary>版本 ${v.after.version} · ${esc(v.actor)} · ${esc(fmtDate(v.ts))}</summary>
         <dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${resultEntry(v,data)}</details>`).join('');
       host.innerHTML=(history || '<p>本项目尚无冻结的验证方案。</p>')+validationDecisionHtml(data)+
         (data.can_edit ? `<form data-plan-editor><h3>${latest.version?'修订验证方案':'拟定首项验证'}</h3>
@@ -81,7 +142,8 @@ function bindValidationPlan(section,projectId,opportunity) {
         ${validationFields.map(([key,label])=>`<label>${label}<textarea required maxlength="3000" name="${key}">${esc((draft || latest)[key] || '')}</textarea></label>`).join('')}
         <label>登记人<input name="actor" required maxlength="120" value="${esc(data.gateway_user || draft?.actor || '')}" ${data.gateway_user?'readonly':''}></label>
         <button class="btn" type="submit">冻结为版本 ${(latest.version || 0)+1}</button><p role="status"></p></form>` : '');
-      bindDecisionEditor(host,data,projectId);
+      displayProgress();
+      bindDecisionEditor(host,data,projectId,displayProgress);
       for (const entry of host.querySelectorAll('[data-result-plan]')) {
         const plan=data.versions.find(v=>v.event_id===entry.dataset.resultPlan);
         let submission=crypto.randomUUID();
@@ -96,6 +158,8 @@ function bindValidationPlan(section,projectId,opportunity) {
             const event=await api(url+'/'+encodeURIComponent(plan.event_id)+'/results',jsonOptions('POST',
               {...Object.fromEntries(new FormData(entry)),submission_id:submission}));
             entry.closest('section').querySelector('[data-result-list]').insertAdjacentHTML('afterbegin',validationResultHtml(event,data));
+            data.results.unshift(event);
+            displayProgress();
             submission=crypto.randomUUID();
             entry.reset();entry.elements.outcome.onchange();
             entry.querySelector('[role=status]').textContent='结果已保存，等待独立复核。';
@@ -123,9 +187,12 @@ function bindValidationPlan(section,projectId,opportunity) {
       };
     } catch (error) {
       loaded=false;
+      summary.textContent='决策进度暂时无法读取。展开下方验证记录可重试。';
       host.textContent='读取失败，请重新展开以重试。'+error.message;
     }
   }
+  loaded=true;
+  load();
   section.ontoggle=()=>{
     if (section.open && !loaded) {loaded=true;host.textContent='正在读取验证方案…';load();}
   };

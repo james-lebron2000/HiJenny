@@ -706,6 +706,7 @@ function overviewHtml(data) {
     </div>
   </div>
 
+  <section class="card" id="decision-next" aria-live="polite">正在核对项目决策进度…</section>
   ${opportunityOrigin(project.meta?.opportunity)}
   <details class="card" id="validation-plan"><summary>首项研发验证与交易决定</summary><div aria-live="polite"></div></details>
   ${project.meta?.opportunity?.screened_count ? `<section class="card"><button class="btn" id="project-screening">查看提名时的候选试验（${esc(project.meta.opportunity.screened_count)}）</button><div aria-live="polite"></div></section>` : ''}
