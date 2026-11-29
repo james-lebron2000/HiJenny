@@ -1290,7 +1290,7 @@ def log_review_event(
     }
 
 
-def list_review_events(session: Session, project_id: str, limit: int = 200, *, followup_question: str | None = None,
+def list_review_events(session: Session, project_id: str, limit: int | None = 200, *, followup_question: str | None = None,
                        entity_type: str | None = None) -> list[dict]:
     query = select(ReviewEvent).where(ReviewEvent.project_id == project_id)
     if entity_type is not None:

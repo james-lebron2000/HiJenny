@@ -21,14 +21,14 @@ from threading import BoundedSemaphore
 import re
 from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Request, FastAPI, File, Header, HTTPException, Path as PathParam, Query, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, HTMLResponse, Response
 from fastapi.staticfiles import StaticFiles
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from hijenny import config, exports, pipeline, reporting, store
 from sqlalchemy import text
@@ -504,6 +504,23 @@ def _check_org_scope(request: Request):
             raise HTTPException(404, "Project resource not found")
         require_project(project_grants(request.headers.get("X-Project-Ids")), project_id)
         _project_or_404(session, project_id, scope)
+
+
+PlanText = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=3000)]
+
+
+class ValidationPlan(BaseModel):
+    expected_version: int = Field(ge=0)
+    actor: str = Field(min_length=1, max_length=120)
+    question: PlanText
+    materials: PlanText
+    owner: PlanText
+    criteria: PlanText
+    cost: PlanText
+    deadline: PlanText
+    favorable: PlanText
+    unfavorable: PlanText
+    inconclusive: PlanText
 
 
 def create_app() -> FastAPI:
@@ -1161,6 +1178,36 @@ def create_app() -> FastAPI:
             "runs": [_run_json(r) for r in runs],
             "outputs": _outputs_info(project_id),
         }
+
+    @project_api.get("/api/projects/{project_id}/validation-plans")
+    def validation_plans(request: Request, project_id: str):
+        with store.session_scope() as session:
+            _project_or_404(session, project_id)
+            events = store.list_review_events(session, project_id, limit=None, entity_type="validation_plan")
+        return {"versions": sorted(events, key=lambda e: e["after"]["version"], reverse=True),
+                "can_edit": not config.REQUIRE_PROJECT_ROLE or request.headers.get("X-Project-Role") == "editor",
+                "gateway_user": gateway_user(request) if config.REQUIRE_REVIEW_ACTOR else None}
+
+    @project_api.post("/api/projects/{project_id}/validation-plans")
+    def freeze_validation_plan(request: Request, project_id: str, payload: ValidationPlan):
+        actor = review_actor(request, payload.actor.strip())
+        if not actor:
+            raise HTTPException(422, "请填写登记人。")
+        version = payload.expected_version + 1
+        fields = payload.model_dump(exclude={"expected_version", "actor"})
+        fields["version"] = version
+        with store.session_scope() as session:
+            session.execute(text("BEGIN IMMEDIATE"))
+            _project_or_404(session, project_id)
+            events = store.list_review_events(session, project_id, limit=None, entity_type="validation_plan")
+            current = max((e["after"]["version"] for e in events), default=0)
+            if payload.expected_version != current:
+                for event in events:
+                    if event["after"] == fields and event["actor"] == actor:
+                        return event
+                raise HTTPException(409, "方案已有新版本。请对照最新版本后重新提交。")
+            return store.log_review_event(session, project_id, "validation_plan", project_id, actor,
+                                          "freeze_plan", after=fields)
 
     @project_api.get("/api/projects/{project_id}/screening-snapshot")
     def screening_snapshot(project_id: str):

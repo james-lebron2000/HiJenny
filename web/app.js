@@ -707,6 +707,7 @@ function overviewHtml(data) {
   </div>
 
   ${opportunityOrigin(project.meta?.opportunity)}
+  <details class="card" id="validation-plan"><summary>首项研发验证与交易决定</summary><div aria-live="polite"></div></details>
   ${project.meta?.opportunity?.screened_count ? `<section class="card"><button class="btn" id="project-screening">查看提名时的候选试验（${esc(project.meta.opportunity.screened_count)}）</button><div aria-live="polite"></div></section>` : ''}
   <div class="ov-hero">
     <div class="ov-asset">
@@ -813,6 +814,7 @@ async function renderOverview(seq) {
     state.stats = data.stats;
     updateSidebarBadges();
     setView(overviewHtml(data));
+    bindValidationPlan($('#validation-plan'),state.projectId,data.project.meta?.opportunity);
     bindProjectScreening($('#project-screening'),state.projectId,data.project.meta?.opportunity?.nct);
     const nav = $$('.nav-item[data-nav]');
     nav.forEach((btn) => btn.classList.toggle('active', btn.dataset.nav === 'overview'));
