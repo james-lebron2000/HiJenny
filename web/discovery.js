@@ -149,7 +149,7 @@ function opportunityOrigin(record) {
     <p>${esc(record.rationale)}</p>
     ${nominationRows(record).map(([label,value])=>`<p><strong>${label}</strong> · ${esc(value)}</p>`).join('')}<a href="${esc(sourceLink({id:record.nct}))}" target="_blank" rel="noopener noreferrer">${esc(record.nct)} · ${esc(record.trial_title)}</a>
     <p>登记申办方 ${esc(record.sponsor || '未披露')} · 登记更新 ${esc(record.updated || '未提供')} · 检索于 ${esc(fmtDate(record.retrieved))}</p>
-    <p>筛选条件 · ${esc([record.criteria?.condition,record.criteria?.intervention,record.criteria?.phase,record.criteria?.sponsor,record.criteria?.country,record.criteria?.results && registryResultLabel(record.criteria.results==='Yes')].filter(Boolean).join(' / '))}</p>
+    <p>筛选条件 · ${esc([record.criteria?.condition,record.criteria?.intervention,record.criteria?.population_terms,record.criteria?.phase,record.criteria?.sponsor,record.criteria?.country,record.criteria?.results && registryResultLabel(record.criteria.results==='Yes')].filter(Boolean).join(' / '))}</p>
     ${screeningOriginHtml(record.screening_origin)}
     ${registrySearchTerm(record.criteria?.intervention,record.registry_intervention)}
     ${record.countries?.length ? `<p>登记研究中心所在国家或地区 · ${esc(record.countries.join(' / '))}</p>` : ''}
@@ -219,7 +219,7 @@ function bindProjectScreening(button,projectId,selected) {
 }
 
 function opportunityTopic(criteria) {
-  return [criteria.condition, criteria.intervention].filter(Boolean).join(' · ');
+  return [criteria.condition, criteria.intervention, criteria.population_terms].filter(Boolean).join(' · ');
 }
 
 function downloadOpportunityReport(snapshot, baseline, changes) {
@@ -231,7 +231,7 @@ function downloadOpportunityReport(snapshot, baseline, changes) {
   if (origin) lines.push('发起筛选的归档 · '+origin.asset+' · '+origin.trial+' · '+origin.field+' · '+origin.disclosed,
     'HiJenny 动态编号 '+origin.event_id, sourceLink({id:origin.trial}));
   if (snapshot.pages) lines.push('已取页数 '+snapshot.pages);
-  for (const [key,label] of Object.entries({condition:'适应症',intervention:'输入的干预名称',phase:'阶段',
+  for (const [key,label] of Object.entries({condition:'适应症',intervention:'输入的干预名称',population_terms:'目标人群全文检索词',phase:'阶段',
     sponsor:'主要申办方',country:'研究中心所在地',results:'登记结果'})) {
     if (criteria[key]) lines.push(label+' · '+(key==='results'?registryResultLabel(criteria.results==='Yes'):criteria[key]));
   }
@@ -287,6 +287,8 @@ function renderDiscovery() {
     <div id="screen-start"></div><form id="screen-form" class="card"><label>适应症（英文）<input name="condition" maxlength="200" placeholder="例如 melanoma"></label>
     <label>药物或干预名称<input name="intervention" maxlength="200" placeholder="例如 依达方、泰瑞沙或 pembrolizumab"></label>
     <small>适应症和干预名称至少填写一项。</small>
+    <label>目标人群关键词（登记全文，可选）<input name="population_terms" maxlength="500" placeholder='例如 EGFR AND "brain metastases"'></label>
+    <small>可检索标志物、既往治疗和转移部位。命中后仍需核对入排标准及实际分析人群。</small>
     <label>登记的临床阶段<select name="phase">${['','EARLY_PHASE1','PHASE1','PHASE2','PHASE3','PHASE4'].map(v=>option(v,'',v || '全部阶段')).join('')}</select></label>
     <label>研究中心所在国家或地区（可选）<input name="country" maxlength="120" list="site-countries" placeholder="例如 Japan"></label>
     <datalist id="site-countries">${['China','United States','Japan','Germany','France','United Kingdom','Canada','Australia'].map(c=>`<option value="${c}"></option>`).join('')}</datalist>
@@ -308,6 +310,7 @@ function renderDiscovery() {
       opportunityTopic(s.criteria)+' · '+s.items.length+' 条 · '+fmtDate(s.created))).join('');
     if (!snapshot) { results.replaceChildren(); return; }
     form.elements.intervention.value='';
+    form.elements.population_terms.value='';
     form.elements.country.value='';
     form.elements.results.value='';
     for (const [key,value] of Object.entries(snapshot.criteria)) form.elements[key].value=value;

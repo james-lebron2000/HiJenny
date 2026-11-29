@@ -19,6 +19,7 @@ REGISTRY = "https://clinicaltrials.gov/api/v2/studies"
 class Criteria(BaseModel):
     condition: str = Field(default="", max_length=200)
     intervention: str = Field(default="", max_length=200)
+    population_terms: str = Field(default="", max_length=500)
     sponsor: str = Field(default="", max_length=200)
     country: str = Field(default="", max_length=120)
 
@@ -33,7 +34,7 @@ class Criteria(BaseModel):
     results: Literal["", "Yes", "No"] = ""
     phase: Literal["", "EARLY_PHASE1", "PHASE1", "PHASE2", "PHASE3", "PHASE4"] = ""
 
-    @field_validator("condition", "intervention")
+    @field_validator("condition", "intervention", "population_terms")
     @classmethod
     def trim_term(cls, value):
         return value.strip()
@@ -57,6 +58,8 @@ async def fetch_screen(client, request):
               "fields": "NCTId,BriefTitle,LeadSponsorName,Condition,Phase,OverallStatus,InterventionName,InterventionOtherName,InterventionType,InterventionArmGroupLabel,ArmGroupLabel,ArmGroupType,LastUpdatePostDate,LocationCountry,HasResults,ResultsFirstPostDate"}
     if criteria.condition:
         params["query.cond"] = criteria.condition
+    if criteria.population_terms:
+        params["query.term"] = criteria.population_terms
     mapping = None if request.literal_intervention else chinese_search_name(criteria.intervention)
     registry_intervention = mapping["name"] if mapping else criteria.intervention
     if registry_intervention:
