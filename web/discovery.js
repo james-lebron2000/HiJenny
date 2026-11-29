@@ -164,13 +164,33 @@ function bindSharedTrialCheck(panel,project,snapshotId) {
       const entries=Object.entries(resume?response.receipts:response);
       const evidence=await checkTrialEvidence(id,async()=>{throw Error('项目尚无该来源记录');},{id,receipts:entries});
       if (!body.isConnected) return;
-      const lines=evidence.lines.filter(line=>!line.includes('读取失败'));
+      const missing={trials:'试验登记',pubmed:'PubMed',results:'登记结果'};
+      const lines=evidence.lines.filter(line=>!['ClinicalTrials.gov 读取失败','PubMed 读取失败','登记结果详情读取失败'].includes(line));
+      const pending=evidence.failed.map(source=>missing[source]).join('、');
       body.innerHTML=(entries.length?'<ul>'+lines.map(line=>'<li>'+esc(line)+'</li>').join('')+'</ul>':'<p>此快照尚无该试验的项目核查记录。</p>')+
         evidence.papers.map(p=>`<p><a href="${esc(sourceLink(p))}" target="_blank" rel="noopener noreferrer">PMID ${esc(p.id)} · ${esc(p.title)}</a></p>`).join('')+
         (response.failed || []).map(f=>`<p>${esc(f.source)} · ${esc(f.detail)}</p>`).join('')+
         (evidence.failed.length?'<button type="button">执行并保存尚缺的来源核查</button>':'<p>本次快照所需的公开来源已取回。</p>');
       const start=body.querySelector('button');
       if (start) start.onclick=()=>show(true);
+      if (entries.length) {
+        const route='#/discovery?'+new URLSearchParams({reviewProject:project,snapshot:snapshotId,check:id});
+        const summary=[id+' · 项目共享核查',...lines,
+          ...(evidence.papers.length?['取回 PMID · '+evidence.papers.map(p=>p.id).join(', ')]:[]),
+          pending?'引用时尚缺 · '+pending:'引用时所需公开来源均已取回',route].join('\n');
+        body.insertAdjacentHTML('beforeend','<button type="button" data-cite-shared>将当前共享证据引用到提名理由</button><p role="status"></p>');
+        body.querySelector('[data-cite-shared]').onclick=()=>{
+          const form=panel.closest('article').querySelector('form[data-candidate]');
+          const field=form.elements.rationale;
+          const value=[field.value,summary].filter(Boolean).join('\n');
+          const status=body.querySelector('[role=status]');
+          if (field.value.includes(summary)) {status.textContent='此版核查已引用。';return;}
+          if (value.length>field.maxLength) {status.textContent='提名理由空间不足，请整理已有文字后再引用。';return;}
+          field.value=value;
+          form.closest('details').open=true;
+          status.textContent='已加入提名理由，保存提名后可在资产总览回看。';
+        };
+      }
     } catch(error) {body.textContent=error.message;}
     finally {busy=false;}
   }
@@ -659,10 +679,22 @@ function screeningComparison(rows) {
     }).join('')+'</tbody></table></div></details>';
 }
 
+function sharedCitationLinks(record) {
+  const routes=new Set();
+  for (const line of (record.rationale || '').split('\n')) {
+    if (!line.startsWith('#/discovery?')) continue;
+    const query=new URLSearchParams(line.slice('#/discovery?'.length));
+    const project=query.get('reviewProject');
+    if (!project || query.get('snapshot')!==record.snapshot_id || query.get('check')!==record.nct) continue;
+    routes.add('#/discovery?'+new URLSearchParams({reviewProject:project,snapshot:record.snapshot_id,check:record.nct}));
+  }
+  return [...routes].map(route=>`<p><a href="${esc(route)}">打开提名引用的项目核查记录</a></p>`).join('');
+}
+
 function opportunityOrigin(record) {
   if (!record || !/^NCT[0-9]{8}$/.test(record.nct)) return '';
   return `<section class="card"><h2>机会来源与入选理由</h2>
-    <p>${esc(record.rationale)}</p>
+    <p>${esc(record.rationale)}</p>${sharedCitationLinks(record)}
     ${nominationRows(record).map(([label,value])=>`<p><strong>${label}</strong> · ${esc(value)}</p>`).join('')}<a href="${esc(sourceLink({id:record.nct}))}" target="_blank" rel="noopener noreferrer">${esc(record.nct)} · ${esc(record.trial_title)}</a>
     <p>登记申办方 ${esc(record.sponsor || '未披露')} · 登记更新 ${esc(record.updated || '未提供')} · 检索于 ${esc(fmtDate(record.retrieved))}</p>
     <p>筛选条件 · ${esc([record.criteria?.condition,record.criteria?.intervention,record.criteria?.population_terms,record.criteria?.phase,record.criteria?.sponsor,record.criteria?.country,record.criteria?.results && registryResultLabel(record.criteria.results==='Yes')].filter(Boolean).join(' / '))}</p>
@@ -1141,6 +1173,12 @@ function renderDiscovery() {
     api(setsUrl(sharedProject)+'/'+encodeURIComponent(requested)).then(data=>{
       if (!root.isConnected) return;
       sharedOriginal=data;snapshot=data;paint();status.textContent='已打开项目共享版本。';
+      const trial=hashParams().get('check');
+      if (trial) {
+        const panel=results.querySelector(`[data-shared-check="${CSS.escape(trial)}"]`);
+        if (panel) {panel.open=true;panel.scrollIntoView({block:'start'});}
+        else status.textContent='此共享快照中找不到所引用的试验。';
+      }
     }).catch(error=>{if (root.isConnected) status.textContent=error.message;})
       .finally(()=>{if (root.isConnected) lock(false);});
   } else if (requested && !snapshot) status.textContent='当前浏览器找不到此候选集快照。';

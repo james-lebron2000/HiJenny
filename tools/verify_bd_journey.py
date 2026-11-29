@@ -99,6 +99,16 @@ def replay(url, browser):
     expect(nomination.locator("[name=rationale]")).to_have_value(citation)
     for key in ("counterargument", "decision_evidence", "rights_needed", "rights_unknown"):
         nomination.locator(f"[name={key}]").fill("Synthetic " + key)
+    shared_receipts = {"trials": {"at": "2026-11-30T00:01:00Z", "value": {"items": [{
+        "id": record["id"], "date": "2026-11-28", "has_results": False, "detail": "Synthetic archived status"}]}}}
+    clinical.route("**/trial-checks/NCT00000001", lambda route: route.fulfill(json=shared_receipts))
+    shared_check.locator("summary").click()
+    shared_check.locator("summary").click()
+    cite_shared = shared_check.locator("[data-cite-shared]")
+    cite_shared.click()
+    cite_shared.click()
+    frozen_rationale = nomination.locator("[name=rationale]").input_value()
+    assert frozen_rationale.count("引用时尚缺 · PubMed") == 1 and citation in frozen_rationale
     measure = {"type": "PRIMARY", "title": "Synthetic endpoint", "timeFrame": "Week 12",
                "groups": [{"id": "G1", "title": "Test"}, {"id": "G2", "title": "Control"}],
                "denoms": [{"units": "Participants", "counts": [{"groupId": "G1", "value": "33"}]}],
@@ -188,6 +198,11 @@ def replay(url, browser):
     nomination.locator("button[type=submit]").click()
     expect(clinical.get_by_text("机会来源与入选理由")).to_be_visible()
     project_url = clinical.url
+    shared_receipts["pubmed"] = {"at": "2026-11-30T01:00:00Z", "value": {"items": [], "total": 0}}
+    clinical.get_by_role("link", name="打开提名引用的项目核查记录").click()
+    expect(clinical.locator("[data-shared-check]")).to_contain_text("PubMed 命中 0 条")
+    clinical.goto(project_url)
+    expect(clinical.get_by_text("机会来源与入选理由")).to_be_visible()
     from urllib.parse import parse_qs, urlsplit
     asset_project = parse_qs(urlsplit(project_url).fragment.split("?", 1)[1])["project"][0]
     fixture = Path(__file__).resolve().parents[1] / "data/sample_package/Clinical_Study_Report_v1.0.pdf"
@@ -302,7 +317,7 @@ def replay(url, browser):
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")
     assert "Schedule 3" not in report and "territorial consent required" not in report
-    for section in ("Schedule 2", citation, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
+    for section in ("Schedule 2", frozen_rationale, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
                     "提名时的反对理由：Synthetic counterargument", "公开披露依据：2026-11-01", "冻结方案 v1", "结果引用文件："+fixture.name, "Synthetic missing denominator", "Synthetic signed_reference",
                     "验证对应里程碑：早期人体 · 剂量与人群选择", "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
         assert section in report, section
