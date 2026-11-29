@@ -71,3 +71,26 @@ def test_concurrent_handoff_reuses_project_and_retains_original_reason(tmp_path,
     with pytest.raises(HTTPException) as denied:
         start_project(seed, "ORG_OTHER", restored["project_id"])
     assert denied.value.status_code == 403
+
+
+def test_nomination_records_evidence_and_requires_paired_rights_references(tmp_path):
+    import pytest
+    from pydantic import ValidationError
+    from hijenny.api.discovery import Nomination
+
+    store.configure(tmp_path / "nomination.db")
+    store.init_db()
+    fields = dict(counterargument="Selection bias", decision_evidence="Consecutive cohort",
+                  rights_needed="Regional option", rights_unknown="Sublicensing",
+                  public_terms="Territory A licensed", public_reference="Disclosure A, page 2",
+                  confirmed_terms="Territory B option discussion", confirmation_reference="Authorized reply B, page 1")
+    seed = Opportunity(snapshot_id=uuid4(), retrieved="2026-11-30T00:00:00Z", criteria=Criteria(condition="test"),
+                       nct="NCT00000001", trial_title="Trial", asset="Asset", rationale="Potential signal",
+                       nomination=Nomination(**fields))
+    first = start_project(seed)["project"]
+    second = start_project(seed.model_copy(update={"nomination": None}))["project"]
+    assert first["project_id"] == second["project_id"]
+    assert second["meta"]["opportunity"]["nomination"] == fields
+    for key in ("public_terms", "public_reference", "confirmed_terms", "confirmation_reference", "decision_evidence"):
+        with pytest.raises(ValidationError):
+            Nomination(**{**fields, key: " "})

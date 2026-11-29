@@ -24,10 +24,26 @@ function screeningOriginHtml(origin) {
     <a href="#/public-events?event=${encodeURIComponent(origin.event_id)}">回看原动态</a></p>`;
 }
 
+const nominationFields=[
+  ['counterargument','最强反对理由',true],
+  ['decision_evidence','最可能改变提名决定的证据',true],
+  ['rights_needed','希望取得的地区及权益',true],
+  ['rights_unknown','仍待核实的权益或限制',true],
+  ['public_terms','已公开披露的权利条款',false],
+  ['public_reference','公开披露出处及日期',false],
+  ['confirmed_terms','权利方书面确认可谈的范围',false],
+  ['confirmation_reference','书面回复的日期及项目内凭据位置',false]
+];
+
+function nominationRows(record) {
+  return record?.nomination ? nominationFields.map(([key,label])=>[label,record.nomination[key] || '未登记']) : [];
+}
+
 function opportunityOrigin(record) {
   if (!record || !/^NCT[0-9]{8}$/.test(record.nct)) return '';
   return `<section class="card"><h2>机会来源与入选理由</h2>
-    <p>${esc(record.rationale)}</p><a href="${esc(sourceLink({id:record.nct}))}" target="_blank" rel="noopener noreferrer">${esc(record.nct)} · ${esc(record.trial_title)}</a>
+    <p>${esc(record.rationale)}</p>
+    ${nominationRows(record).map(([label,value])=>`<p><strong>${label}</strong> · ${esc(value)}</p>`).join('')}<a href="${esc(sourceLink({id:record.nct}))}" target="_blank" rel="noopener noreferrer">${esc(record.nct)} · ${esc(record.trial_title)}</a>
     <p>登记申办方 ${esc(record.sponsor || '未披露')} · 登记更新 ${esc(record.updated || '未提供')} · 检索于 ${esc(fmtDate(record.retrieved))}</p>
     <p>筛选条件 · ${esc([record.criteria?.condition,record.criteria?.intervention,record.criteria?.phase,record.criteria?.sponsor,record.criteria?.country,record.criteria?.results && registryResultLabel(record.criteria.results==='Yes')].filter(Boolean).join(' / '))}</p>
     ${screeningOriginHtml(record.screening_origin)}
@@ -189,7 +205,8 @@ function renderDiscovery() {
       <details><summary>将候选资产转入尽调</summary><form data-candidate="${i}">
       <label>拟评估的具体资产<input name="asset" maxlength="200" required list="assets-${i}"></label>
       <datalist id="assets-${i}">${r.interventions.map(name=>`<option value="${esc(name)}"></option>`).join('')}</datalist>
-      <label>入选理由及仍需核对的权属或数据问题<textarea required maxlength="3000" name="rationale"></textarea></label>
+      <label>提名理由及证据依据<textarea required maxlength="3000" name="rationale"></textarea></label>
+      ${nominationFields.map(([key,label,required])=>`<label>${label}${required?'':'（有凭据时填写）'}<textarea name="${key}" maxlength="${key.endsWith('reference')?1000:3000}" ${required?'required':''}></textarea></label>`).join('')}
       <button type="submit" class="btn">建立或打开尽调项目</button></form></details></article>`).join('') ||
       '<p>没有匹配记录。可放宽阶段或申办方筛选。</p>'}
       ${snapshot.cursor?'<button type="button" class="btn" id="screen-next">继续取下一页并保存新版</button>':''}`;
@@ -271,7 +288,16 @@ function renderDiscovery() {
     const candidate=e.target.closest('form[data-candidate]');
     if (!candidate || busy) return;
     const entry=snapshot.items[Number(candidate.dataset.candidate)];
-    const values=Object.fromEntries(new FormData(candidate));
+    const formData=new FormData(candidate);
+    const nomination=Object.fromEntries(nominationFields.map(([key])=>[key,formData.get(key).trim()]));
+    for (const [terms,reference] of [['public_terms','public_reference'],['confirmed_terms','confirmation_reference']]) {
+      if (Boolean(nomination[terms])!==Boolean(nomination[reference])) {
+        status.textContent='请同时填写权利条款和对应凭据位置。';
+        candidate.elements[nomination[terms]?reference:terms].focus();
+        return;
+      }
+    }
+    const values={asset:formData.get('asset'),rationale:formData.get('rationale'),nomination};
     lock(true);
     try {
       const res=await api('/api/discovery/projects',jsonOptions('POST',{...values,snapshot_id:snapshot.id,screening_origin:snapshot.screening_origin,

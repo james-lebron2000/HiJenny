@@ -124,7 +124,29 @@ class ScreeningOrigin(BaseModel):
     disclosed: str = Field(pattern=r"^[0-9]{4}-[0-9]{2}-[0-9]{2}$")
 
 
+class Nomination(BaseModel):
+    counterargument: str = Field(min_length=1, max_length=3000)
+    decision_evidence: str = Field(min_length=1, max_length=3000)
+    rights_needed: str = Field(min_length=1, max_length=3000)
+    rights_unknown: str = Field(min_length=1, max_length=3000)
+    public_terms: str = Field(default="", max_length=3000)
+    public_reference: str = Field(default="", max_length=1000)
+    confirmed_terms: str = Field(default="", max_length=3000)
+    confirmation_reference: str = Field(default="", max_length=1000)
+
+    model_config = {"str_strip_whitespace": True}
+
+    @model_validator(mode="after")
+    def check_references(self):
+        for terms, reference in [(self.public_terms, self.public_reference),
+                                 (self.confirmed_terms, self.confirmation_reference)]:
+            if bool(terms) != bool(reference):
+                raise ValueError("已披露或权利方确认的条款须同时填写内容和凭据位置。")
+        return self
+
+
 class Opportunity(BaseModel):
+    nomination: Nomination | None = None
     screening_origin: ScreeningOrigin | None = None
     registry_intervention: str | None = Field(default=None, max_length=200)
     snapshot_id: UUID
