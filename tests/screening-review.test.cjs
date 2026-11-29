@@ -55,3 +55,18 @@ test('typed explicit aliases link to other trial primary names without inferring
     row('3','E',[]),row('4','C',[]),row('5','CODE B',[],'BIOLOGICAL'),{id:'6'}]);
   assert.deepEqual(Array.from(links,l=>[l.source.id,l.targets.map(t=>t.id).join(',')]),[['1','2'],['2','3']]);
 });
+
+test('trial evidence check keeps partial results and follows posted results independently of PubMed failure',async()=>{
+  const check=runInNewContext(readFileSync(join(__dirname,'../web/discovery.js'),'utf8')+'\ncheckTrialEvidence',{jsonOptions:(_,body)=>body});
+  const calls=[];
+  const result=await check('NCT00000001',async(path,body)=>{
+    calls.push(body?.source || path);
+    if (body?.source==='pubmed') throw Error('offline');
+    if (body?.source==='trials') return {items:[{id:'NCT00000001',has_results:true,detail:'COMPLETED'}]};
+    return {id:'NCT00000001',outcomes:[{}]};
+  });
+  assert.equal(calls.length,3);
+  assert.ok(result.lines.includes('登记结果 · 1 项终点记录'));
+  assert.ok(result.lines.includes('PubMed 读取失败'));
+  assert.ok(!result.lines.some(line=>line.includes('命中 0')));
+});

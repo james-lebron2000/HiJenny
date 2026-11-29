@@ -53,6 +53,68 @@ function bindExcerpt(body,status,text,reference) {
   };
 }
 
+async function checkTrialEvidence(id,read) {
+  const sources=await Promise.allSettled(['trials','pubmed'].map(source=>
+    read('/api/research/search',jsonOptions('POST',{source,query:id}))));
+  const [registry,pubmed]=sources;
+  const trial=registry.value?.items.find(item=>item.id===id);
+  const lines=[],actions=[];
+  if (!trial) {
+    lines.push(registry.status==='rejected'?'ClinicalTrials.gov 读取失败':'ClinicalTrials.gov 未返回该编号');
+    actions.push('重新核对试验登记号和来源。');
+  } else {
+    lines.push('登记更新 '+(trial.date || '未披露')+' · '+trial.detail);
+    const endpoints=trial.comparison?.['登记主要终点'] || [];
+    lines.push('登记主要终点 · '+(endpoints.join(' / ') || '未披露'));
+    if (trial.has_results) {
+      try {
+        const results=await read('/api/research/trials/'+encodeURIComponent(id)+'/results');
+        if (results.id!==id) throw Error('登记号不一致');
+        lines.push('登记结果 · '+results.outcomes.length+' 项终点记录');
+        actions.push('核对登记结果的组别、分析分母和观察期限。');
+      } catch {lines.push('登记结果详情读取失败');actions.push('重取登记结果，核对原报告。');}
+    } else {
+      lines.push('当前登记无已发布结果');
+      actions.push('向资料持有人索取按组别的实际结果及截止日期。');
+    }
+  }
+  const papers=pubmed.value?.items || [];
+  if (pubmed.status==='rejected') {
+    lines.push('PubMed 读取失败');actions.push('重试文献检索后核对公开读出。');
+  } else {
+    lines.push(`PubMed 命中 ${pubmed.value.total} 条，取回 ${papers.length} 条`);
+    if (papers.length) actions.push('逐篇核对实际研究人群、终点与同一试验的重复分析。');
+    if (papers.some(p=>p.notices?.length)) actions.push('核查出版状态及更正内容，确认受影响的数据。');
+  }
+  return {lines,actions,papers,checked:new Date().toISOString()};
+}
+
+function bindTrialCheck(button) {
+  button.onclick=async()=>{
+    const id=button.dataset.checkTrial,panel=button.nextElementSibling;
+    button.disabled=true;panel.textContent='正在核查登记与关联论文…';
+    try {
+      const {lines,actions,papers,checked}=await checkTrialEvidence(id,api);
+      if (!panel.isConnected) return;
+      panel.innerHTML=`<p><a href="${esc(sourceLink({id}))}" target="_blank" rel="noopener noreferrer">${esc(id)}</a> · 核查于 ${esc(fmtDate(checked))}</p>
+        <ul>${lines.map(line=>`<li>${esc(line)}</li>`).join('')}</ul>
+        ${papers.length?`<details><summary>本次取回的论文</summary>${papers.map(p=>`<p><a href="${esc(sourceLink(p))}" target="_blank" rel="noopener noreferrer">PMID ${esc(p.id)} · ${esc(p.title)}</a></p>${publicationNotices(p)}`).join('')}</details>`:''}
+        <p>下一步核查</p><ul>${actions.map(a=>`<li>${esc(a)}</li>`).join('')}</ul>
+        <button type="button">把核查依据加入提名草稿</button><p role="status"></p>`;
+      panel.querySelector('button').onclick=()=>{
+        const form=panel.closest('article').querySelector('form[data-candidate]');
+        const field=form.elements.decision_evidence;
+        const citation=[id,checked,...lines,papers.length?'PMID '+papers.map(p=>p.id).join(', '):'',...actions].filter(Boolean).join(' · ');
+        const value=[field.value,citation].filter(Boolean).join('\n');
+        if (value.length>field.maxLength) {panel.querySelector('[role=status]').textContent='依据超过字段上限，请选取关键内容手工引用。';return;}
+        field.value=value;form.closest('details').open=true;panel.querySelector('button').disabled=true;
+        panel.querySelector('[role=status]').textContent='已加入提名草稿。';
+      };
+    } catch (error) {panel.textContent='核查未完成：'+error.message;}
+    finally {button.disabled=false;}
+  };
+}
+
 function bindTrialPublications(panel) {
   let loaded=false;
   const status=panel.querySelector('[role=status]');
@@ -577,6 +639,7 @@ function renderDiscovery() {
       <p>登记适应症 · ${esc(r.conditions?.join(' / ') || '未披露')}</p>
       <p>登记干预 · ${esc(r.interventions.join(' / ') || '未披露')}</p>
       ${registryAliasesHtml(r.intervention_aliases)}
+      <button type="button" class="btn" data-check-trial="${esc(r.id)}">核查登记与论文证据</button><div aria-live="polite"></div>
       <details data-trial-papers="${esc(r.id)}"><summary>按登记号查找关联论文</summary><p role="status"></p><div data-paper-list></div></details>
       <details data-eligibility="${esc(r.id)}"><summary>核对当前登记的入排标准</summary><div data-eligibility-body></div><p role="status"></p></details>
       <p>${registryResultLabel(r.has_results)}${r.results_posted?' · 首次公布 '+esc(r.results_posted):''}</p>
@@ -591,6 +654,7 @@ function renderDiscovery() {
       <button type="submit" class="btn">建立或打开尽调项目</button></form></details></article>`).join('') ||
       '<p>没有匹配记录。可放宽阶段或申办方筛选。</p>'}
       ${snapshot.cursor?'<button type="button" class="btn" id="screen-next">继续取下一页并保存新版</button>':''}`;
+    for (const button of results.querySelectorAll('[data-check-trial]')) bindTrialCheck(button);
     for (const panel of results.querySelectorAll('[data-trial-papers]')) bindTrialPublications(panel);
     for (const panel of results.querySelectorAll('[data-eligibility]')) bindEligibility(panel,panel.dataset.eligibility);
     bindTrialResultButtons(results);

@@ -134,7 +134,8 @@ async def trials(client, query):
         for key, label in (("primaryCompletionDateStruct", "主要完成日期"), ("completionDateStruct", "研究完成日期")):
             info = status.get(key) or {}
             milestones[label] = {"date": info.get("date"), "type": info.get("type")}
-        items.append({"milestones": milestones, "comparison": comparison, "passages": passages, "id": nct, "title": ident["briefTitle"],
+        items.append({"has_results": record.get("hasResults", bool(record.get("resultsSection"))),
+                      "milestones": milestones, "comparison": comparison, "passages": passages, "id": nct, "title": ident["briefTitle"],
                       "date": status.get("lastUpdatePostDateStruct", {}).get("date", ""),
                       "detail": status["overallStatus"], "url": f"https://clinicaltrials.gov/study/{nct}"})
     return data["totalCount"], items
