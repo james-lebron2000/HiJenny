@@ -50,7 +50,7 @@ def replay(url, browser):
     assert created.ok
     project = created.json()["project"]["project_id"]
     record = {"id": "NCT00000001", "title": "Synthetic study", "phases": ["PHASE2"],
-              "conditions": ["ulcerative colitis"], "interventions": ["Synthetic asset"], "status": "COMPLETED"}
+              "conditions": ["ulcerative colitis"], "has_results": True, "interventions": ["Synthetic asset"], "status": "COMPLETED"}
     bd.route("**/api/discovery/screen", lambda route: route.fulfill(json={
         "items": [record], "retrieved": "2026-11-30T00:00:00Z", "total": 21, "cursor": "next-page"}))
     bd.goto(url + "/#/discovery")
@@ -77,6 +77,22 @@ def replay(url, browser):
     nomination = clinical.locator("form[data-candidate]")
     for key in ("asset", "rationale", "counterargument", "decision_evidence", "rights_needed", "rights_unknown"):
         nomination.locator(f"[name={key}]").fill("Synthetic " + key)
+    measure = {"type": "PRIMARY", "title": "Synthetic endpoint", "timeFrame": "Week 12",
+               "groups": [{"id": "G1", "title": "Test"}, {"id": "G2", "title": "Control"}],
+               "denoms": [{"units": "Participants", "counts": [{"groupId": "G1", "value": "33"}]}],
+               "analyses": [{"groupIds": ["G1", "G2"], "paramType": "LS Mean Difference",
+                             "paramValue": "-0.18", "ciPctValue": "90", "ciLowerLimit": "-1.33",
+                             "ciUpperLimit": "0.97"}]}
+    clinical.route("**/api/research/trials/*/results", lambda route: route.fulfill(json={
+        "id": record["id"], "updated": "2026-06-15", "has_results": True, "outcomes": [measure], "safety": {}}))
+    clinical.locator("[data-load-results]").click()
+    clinical.locator("[data-cite-analysis]").click()
+    clinical.locator("[data-cite-analysis]").click()
+    cited = nomination.locator("[name=counterargument]").input_value()
+    assert cited.count("LS Mean Difference") == 1
+    for term in ["Synthetic counterargument", "Week 12", "G2 · Control", "置信水平（%）：90", "区间下限：-1.33",
+                 "区间上限：0.97", "33 · Participants", "NCT00000001?tab=results"]:
+        assert term in cited, term
     def rights_disclosure(route):
         from urllib.parse import parse_qs, urlsplit
         query = parse_qs(urlsplit(route.request.url).query)

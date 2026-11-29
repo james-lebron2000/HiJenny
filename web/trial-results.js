@@ -67,7 +67,7 @@ function safetySummary(section) {
 function showPostedResults(panel, snapshot) {
   const outcomes=snapshot.outcomes;
   const safety=snapshot.safety;
-  const source=sourceLink(snapshot)+'?tab=results';
+  const source=sourceLink({id:snapshot.id,postedResult:true});
   const summary=safetySummary(safety);
   panel.innerHTML=`<h3>登记结果 · ${esc(snapshot.id)}</h3>
     <p><a href="${esc(source)}" target="_blank" rel="noopener noreferrer">核对 ClinicalTrials.gov 结果页</a> · 登记更新 ${esc(registryValue(snapshot.updated))}</p>
@@ -92,11 +92,33 @@ function showPostedResults(panel, snapshot) {
       ...(m.groups || []).map(g=>['组别 · '+(g.title || g.id),g.description])];
   }
   if (choose) {
+    const nomination=panel.closest('article')?.querySelector('form[data-candidate]');
     function renderMeasure() {
       const m=active(), {rows,denoms}=measureRows(m);
       panel.querySelector('[data-outcome-view]').innerHTML=details(m).map(([label,v])=>'<p><strong>'+esc(label)+'</strong> '+esc(registryValue(v))+'</p>').join('')+
         registryTable(denomHeaders,denoms)+registryTable(outcomeHeaders,rows)+
-        (m.analyses?.length ? '<h4>登记统计分析</h4>'+registryTable(analysisHeaders,analysisRows(m)) : '');
+        (m.analyses?.length ? '<h4>登记统计分析</h4>'+registryTable(analysisHeaders,analysisRows(m)) : '')+
+        (nomination && m.analyses?.length ? `<label>引用哪项登记分析<select data-analysis-choice>${m.analyses.map((a,i)=>
+          option(String(i),'0',[i+1,a.paramType,a.paramValue].filter(v=>v!=null).join(' · '))).join('')}</select></label>
+          <label>加入提名草稿的字段<select data-analysis-target><option value="counterargument">最强反对理由</option><option value="rationale">提名理由</option></select></label>
+          <button type="button" data-cite-analysis>引用所选分析及原件</button><p data-citation-status role="status"></p>` : '');
+      const cite=panel.querySelector('[data-cite-analysis]');
+      if (cite) cite.onclick=()=>{
+        const index=Number(panel.querySelector('[data-analysis-choice]').value);
+        const ids=m.analyses[index].groupIds || [];
+        const counts=denoms.filter(row=>ids.includes(row[1].split(' · ')[0]));
+        const citation=[source,`登记更新 ${registryValue(snapshot.updated)} · 终点 #${Number(choose.value)+1} · 登记分析 #${index+1}`,
+          m.title,m.timeFrame,...analysisRows(m).filter(row=>row[0]===index+1).map(row=>row[1]+'：'+registryValue(row[2])),
+          ...counts.map(row=>'分母（'+row[0]+'） · '+row.slice(1).join(' · '))].filter(Boolean).join('\n');
+        const field=nomination.elements[panel.querySelector('[data-analysis-target]').value];
+        const status=panel.querySelector('[data-citation-status]');
+        if (field.value.includes(citation)) {status.textContent='此分析已经引用。';return;}
+        const combined=[field.value,citation].filter(Boolean).join('\n');
+        if (combined.length>field.maxLength) {status.textContent='引用将超过字段容量，请核对已有内容或将完整终点存入研究底稿。';return;}
+        field.value=combined;
+        nomination.closest('details').open=true;
+        status.textContent='登记分析与原件已加入提名草稿。';
+      };
     }
     choose.onchange=renderMeasure;renderMeasure();
   }
