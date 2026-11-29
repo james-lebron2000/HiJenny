@@ -65,7 +65,12 @@ def replay(url, browser):
     bd.locator("[data-apply-terms]").click()
     expect(bd.locator("[name=condition]")).to_have_value("ulcerative colitis OR Crohn's disease")
     expect(bd.locator("[name=country]")).to_have_value("")
-    bd.locator("#screen-form button[type=submit]").click()
+    buyer_rights = "中国开发与注册权，商业化权益待议"
+    bd.locator("[data-buyer-rights]").fill(buyer_rights)
+    with bd.expect_request("**/api/discovery/screen") as registry_request:
+        bd.locator("#screen-form button[type=submit]").click()
+    assert "buyer_rights" not in registry_request.value.post_data_json["criteria"]
+    assert buyer_rights not in str(registry_request.value.post_data_json)
     bd.get_by_text("项目成员共享的候选集").click()
     bd.locator("#review-project").select_option(project)
     bd.locator("#share-set").click()
@@ -77,6 +82,7 @@ def replay(url, browser):
 
     clinical.get_by_text("将候选资产转入尽调").click()
     nomination = clinical.locator("form[data-candidate]")
+    expect(nomination.locator("[name=rights_needed]")).to_have_value(buyer_rights)
     for key in ("asset", "rationale", "counterargument", "decision_evidence", "rights_needed", "rights_unknown"):
         nomination.locator(f"[name={key}]").fill("Synthetic " + key)
     measure = {"type": "PRIMARY", "title": "Synthetic endpoint", "timeFrame": "Week 12",

@@ -288,6 +288,7 @@ class ScreenedTrial(BaseModel):
 
 
 class ScreenedSet(BaseModel):
+    buyer_rights: str = Field(default="", max_length=3000)
     created: datetime
     total: int | None = Field(default=None, ge=0)
     pages: int | None = Field(default=None, ge=1)
@@ -296,6 +297,7 @@ class ScreenedSet(BaseModel):
 
 
 class CandidateReviewSnapshot(BaseModel):
+    buyer_rights: str = Field(default="", max_length=3000)
     id: UUID
     criteria: Criteria
     created: datetime

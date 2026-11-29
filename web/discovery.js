@@ -630,6 +630,7 @@ function downloadOpportunityReport(snapshot, baseline, changes) {
   const origin=snapshot.screening_origin;
   if (origin) lines.push('发起筛选的归档 · '+origin.asset+' · '+origin.trial+' · '+origin.field+' · '+origin.disclosed,
     'HiJenny 动态编号 '+origin.event_id, sourceLink({id:origin.trial}));
+  if (snapshot.buyer_rights) lines.push('买方目标权益（内部） · '+snapshot.buyer_rights);
   if (snapshot.pages) lines.push('已取页数 '+snapshot.pages);
   for (const [key,label] of Object.entries({condition:'适应症',intervention:'输入的干预名称',population_terms:'目标人群全文检索词',phase:'阶段',
     sponsor:'主要申办方',country:'研究中心所在地',results:'登记结果'})) {
@@ -711,6 +712,8 @@ function renderDiscovery() {
     <label>登记结果<select name="results"><option value="">全部</option><option value="Yes">已公布登记结果</option><option value="No">尚无登记结果</option></select></label>
     <label>主要申办方（可选）<input name="sponsor" maxlength="200" placeholder="英文机构名"></label>
     <small>筛选词将发送至 ClinicalTrials.gov。登记申办方与候选干预的交易权属需分别核实。</small>
+    <label>买方目标权益（内部，可选）<textarea data-buyer-rights maxlength="3000" placeholder="例如：中国开发与注册权，商业化权益待议"></textarea></label>
+    <small>随本浏览器候选快照、项目共享及候选集报告保存。登记库只接收上方公开检索条件。</small>
     <button class="btn primary" type="submit">筛选并保存快照</button></form>
     <details class="card"><summary>项目成员共享的候选集</summary>
       <label>选择复核项目<select id="review-project"><option value="">请选择</option>${state.projects.map(p=>option(p.project_id,sharedProject,p.name)).join('')}</select></label>
@@ -803,6 +806,7 @@ function renderDiscovery() {
   function paint() {
     select.innerHTML='<option value="">选择快照</option>'+history().map(s=>option(s.id,snapshot?.id,
       opportunityTopic(s.criteria)+' · '+s.items.length+' 条 · '+fmtDate(s.created))).join('');
+    form.querySelector('[data-buyer-rights]').value=snapshot?.buyer_rights || '';
     if (!snapshot) { results.replaceChildren(); return; }
     form.elements.intervention.value='';
     form.elements.population_terms.value='';
@@ -815,6 +819,7 @@ function renderDiscovery() {
     const changes = baseline ? opportunityChanges(baseline, snapshot) : [];
     results.innerHTML=`<h2>${esc(opportunityTopic(snapshot.criteria))} · 候选试验</h2>
       <p>筛选时数据库命中 ${esc(snapshot.total)} 条；本快照保存 ${snapshot.items.length} 条。检索时间 ${esc(fmtDate(snapshot.created))}。</p>
+      ${snapshot.buyer_rights?`<p>本版买方目标权益 · ${esc(snapshot.buyer_rights)}</p>`:''}
       ${screeningOriginHtml(snapshot.screening_origin)}
       ${registrySearchTerm(snapshot.criteria.intervention,snapshot.registry_intervention)}
       ${parent?`<p><a href="#/discovery?snapshot=${encodeURIComponent(parent.id)}">打开上一版候选快照</a></p>`:''}
@@ -854,7 +859,10 @@ function renderDiscovery() {
       <button type="submit" class="btn">建立或打开尽调项目</button></form></details></article>`).join('') ||
       '<p>没有匹配记录。可放宽阶段或申办方筛选。</p>'}
       ${snapshot.cursor?'<button type="button" class="btn" id="screen-next">继续取下一页并保存新版</button>':''}`;
-    for (const form of results.querySelectorAll('form[data-candidate]')) bindRightsLookup(form);
+    for (const candidate of results.querySelectorAll('form[data-candidate]')) {
+      candidate.elements.rights_needed.value=snapshot.buyer_rights || '';
+      bindRightsLookup(candidate);
+    }
     for (const button of results.querySelectorAll('[data-check-trial]')) bindTrialCheck(button);
     for (const panel of results.querySelectorAll('[data-trial-papers]')) bindTrialPublications(panel);
     for (const panel of results.querySelectorAll('[data-eligibility]')) bindEligibility(panel,panel.dataset.eligibility);
@@ -916,6 +924,8 @@ function renderDiscovery() {
       } while (recheck && cursor && pages < depth);
       const next={id:crypto.randomUUID(),criteria,screening_origin:previous ? previous.screening_origin : startingOrigin,registry_intervention:registryTerm,created:retrieved,total,cursor,pages,
         items:[...byId.values()],parent:previous?.id || null,recheckedFrom:recheck ? previous.id : null};
+      const buyerRights=previous ? previous.buyer_rights : form.querySelector('[data-buyer-rights]').value.trim();
+      if (buyerRights) next.buyer_rights=buyerRights;
       localStorage.setItem(prefix+next.id,JSON.stringify(next));
       startingOrigin=null; $('#screen-start',root).replaceChildren();
       snapshot=next;window.history.replaceState(null,'','#/discovery?snapshot='+encodeURIComponent(next.id));paint();status.textContent='候选集已保存在本浏览器。';
@@ -978,6 +988,7 @@ function renderDiscovery() {
     }
     const screened_set={created:snapshot.created,total:snapshot.total,pages:snapshot.pages,
       more_available:Boolean(snapshot.cursor),items:snapshot.items};
+    if (snapshot.buyer_rights) screened_set.buyer_rights=snapshot.buyer_rights;
     const values={screened_set,asset:formData.get('asset'),rationale:formData.get('rationale'),nomination};
     lock(true);
     try {
