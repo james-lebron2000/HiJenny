@@ -597,8 +597,13 @@ function bindRightsLookup(form) {
   };
 }
 
+const nominationPreferenceLabels={alternative_trial:'暂缓候选的试验编号',alternative_asset:'暂缓评估的资产',
+  preference_reason:'团队优先评估当前资产的理由',reversal_condition:'会改变优先级的证据'};
+
 function nominationRows(record) {
-  return record?.nomination ? nominationFields.map(([key,label])=>[label,record.nomination[key] || '未登记']) : [];
+  if (!record?.nomination) return [];
+  return [...nominationFields.map(([key,label])=>[label,record.nomination[key] || '未登记']),
+    ...Object.entries(nominationPreferenceLabels).filter(([key])=>record.nomination[key]).map(([key,label])=>[label,record.nomination[key]])];
 }
 
 function interruptedTrial(row) {
@@ -1112,6 +1117,12 @@ function renderDiscovery() {
       <button type="button" class="btn" data-load-results="${esc(r.id)}">查看公布终点与安全性</button><section class="trial-posted" aria-live="polite"></section>` : ''}
       <button type="button" class="btn" data-watch-trial="${esc(r.id)}">关注试验里程碑</button>
       <details><summary>将候选资产转入尽调</summary><form data-candidate="${i}">
+      ${snapshot.items.length>1?`<details data-alternative><summary>记录相对另一候选的取舍（可选）</summary>
+        <label>暂缓候选的试验编号<select name="alternative_trial"><option value="">选择同批试验</option>
+        </select></label>
+        <label>暂缓评估的资产<input name="alternative_asset" maxlength="200"></label>
+        <label>团队优先评估当前资产的理由<textarea name="preference_reason" maxlength="1500"></textarea></label>
+        <label>会改变优先级的证据<textarea name="reversal_condition" maxlength="1500"></textarea></label></details>`:''}
       ${nominationDrugPicker(r)}
       <label>拟评估的具体资产<input name="asset" maxlength="200" required></label>
       <label>提名理由及证据依据<textarea required maxlength="3000" name="rationale"></textarea></label>
@@ -1127,7 +1138,15 @@ function renderDiscovery() {
       ${snapshot.cursor?'<button type="button" class="btn" id="screen-next">继续取下一页并保存新版</button>':''}`;
     for (const candidate of results.querySelectorAll('form[data-candidate]')) {
       candidate.elements.rights_needed.value=snapshot.buyer_rights || '';
-      bindNominationDrug(candidate,snapshot.items[Number(candidate.dataset.candidate)]);
+      const selected=snapshot.items[Number(candidate.dataset.candidate)];
+      const alternative=candidate.querySelector('[data-alternative]');
+      if (alternative) alternative.ontoggle=()=>{
+        const select=candidate.elements.alternative_trial;
+        if (alternative.open && select.options.length===1) for (const row of snapshot.items) {
+          if (row.id!==selected.id) select.add(new Option(row.id+' · '+row.title,row.id));
+        }
+      };
+      bindNominationDrug(candidate,selected);
       bindRightsLookup(candidate);
     }
     for (const button of results.querySelectorAll('[data-check-trial]')) bindTrialCheck(button,snapshot.id,sharedProject);
@@ -1254,6 +1273,16 @@ function renderDiscovery() {
         candidate.elements[nomination[terms]?reference:terms].focus();
         return;
       }
+    }
+    const comparison=Object.fromEntries(Object.keys(nominationPreferenceLabels).map(key=>[key,(formData.get(key) || '').trim()]));
+    if (Object.values(comparison).some(Boolean)) {
+      const missing=Object.keys(comparison).find(key=>!comparison[key]);
+      if (missing) {
+        candidate.querySelector('[data-alternative]').open=true;
+        status.textContent='请补充'+nominationPreferenceLabels[missing]+'，以便保存本次取舍。';
+        candidate.elements[missing].focus();return;
+      }
+      Object.assign(nomination,comparison);
     }
     const screened_set={created:snapshot.created,total:snapshot.total,pages:snapshot.pages,
       more_available:Boolean(snapshot.cursor),items:snapshot.items};

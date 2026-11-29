@@ -229,6 +229,10 @@ class ScreeningOrigin(BaseModel):
 
 
 class Nomination(BaseModel):
+    alternative_trial: str = Field(default="", pattern=r"^(NCT[0-9]{8})?$")
+    alternative_asset: str = Field(default="", max_length=200)
+    preference_reason: str = Field(default="", max_length=1500)
+    reversal_condition: str = Field(default="", max_length=1500)
     team_capability: str = Field(default="", max_length=3000)
     capability_reference: str = Field(default="", max_length=1000)
     resource_gap: str = Field(default="", max_length=3000)
@@ -245,6 +249,9 @@ class Nomination(BaseModel):
 
     @model_validator(mode="after")
     def check_references(self):
+        comparison = (self.alternative_trial, self.alternative_asset, self.preference_reason, self.reversal_condition)
+        if any(comparison) and not all(comparison):
+            raise ValueError("请完整记录比较对象、优先理由及可能改变排序的证据。")
         if bool(self.team_capability) != bool(self.capability_reference):
             raise ValueError("团队可投入能力须同时登记确认凭据。")
         for terms, reference in [(self.public_terms, self.public_reference),
@@ -380,6 +387,10 @@ class Opportunity(BaseModel):
 
     @model_validator(mode="after")
     def validate_selected_trial(self):
+        alternative = self.nomination.alternative_trial if self.nomination else ""
+        if alternative and (not self.screened_set or alternative == self.nct or
+                            not any(row.id == alternative for row in self.screened_set.items)):
+            raise ValueError("备选试验必须是同一快照中的另一项试验。")
         if self.screened_set:
             ids = [row.id for row in self.screened_set.items]
             if self.nct not in ids or len(set(ids)) != len(ids):
@@ -400,6 +411,9 @@ def start_project(request: Opportunity, x_org_id: Annotated[str | None, Header(a
     grants = project_grants(x_project_ids)
     org_id = request_org(x_org_id) or "ORG_DEFAULT"
     record = request.model_dump(mode="json", exclude={"screened_set"})
+    if request.nomination and not request.nomination.alternative_trial:
+        for field in ("alternative_trial", "alternative_asset", "preference_reason", "reversal_condition"):
+            record["nomination"].pop(field, None)
     if request.screened_set:
         record["screened_count"] = len(request.screened_set.items)
     record["url"] = f"https://clinicaltrials.gov/study/{request.nct}"

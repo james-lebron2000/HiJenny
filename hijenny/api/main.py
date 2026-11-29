@@ -1380,6 +1380,7 @@ def create_app() -> FastAPI:
                 "indication": project.get("indication"), "phase": project.get("phase"),
                 **{k: opportunity[k] for k in ("nct", "snapshot_id", "rationale", "retrieved") if opportunity.get(k)},
                 **{k: nomination[k] for k in ("team_capability", "capability_reference", "resource_gap",
+                    "alternative_trial", "alternative_asset", "preference_reason", "reversal_condition",
                     "counterargument", "decision_evidence", "rights_needed", "rights_unknown", "public_terms",
                     "public_reference", "confirmed_terms", "confirmation_reference") if nomination.get(k)},
             }

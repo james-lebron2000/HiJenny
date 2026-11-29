@@ -273,6 +273,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
           ${data.seller_replies.map(reply=>`<option value="${esc(reply.event_id)}" ${(draft ? draft.reply_id : latest.seller_reply?.event_id)===reply.event_id?'selected':''}>${esc(reply.after.filename)} · ${esc(reply.after.locator)} · v${esc(reply.after.revision)} · ${esc(reply.event_id)}</option>`).join('')}</select></label>
           <p data-reply-preview></p>` : ''}
         ${nominationResources(opportunity?.nomination)}
+        ${opportunity?.nomination?.reversal_condition?`<p>提名时暂缓的资产 · ${esc(opportunity.nomination.alternative_asset)}（${esc(opportunity.nomination.alternative_trial)}）<br>团队认为会改变排序的证据 · ${esc(opportunity.nomination.reversal_condition)}</p>`:''}
         ${milestoneEditor(projectPhase || opportunity?.phase,(draft || latest).milestone)}
         ${validationEconomicsEditor()}
         ${draft?'<p>方案已更新。下方保留了您的草稿，请展开上方最新版核对后提交。</p>':''}

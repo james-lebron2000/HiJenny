@@ -25,7 +25,7 @@ function decisionReport(data, projectId, decision) {
     'HiJenny 内部资产评审记录', '项目：'+projectId,
     '负责人决定 v'+d.version+' · '+decisionActions[d.action],record(decision),
     '签署负责人：'+d.signer,'签署凭据位置：'+d.signed_reference,'决定理由：'+d.reason,
-    ...(d.asset_context ? ['', '签决登记时的项目与提名背景', ...Object.entries(decisionContextLabels)
+    ...(d.asset_context ? ['', '签决登记时的项目与提名背景', ...Object.entries({...decisionContextLabels,...nominationPreferenceLabels})
       .filter(([key])=>d.asset_context[key]).map(([key,label])=>label+'：'+d.asset_context[key])] : []),
     '', '冻结方案 v'+plan.after.version,record(plan),
     ...(plan.after.milestone ? ['验证对应里程碑：'+milestoneGuides[plan.after.milestone][0]] : []),

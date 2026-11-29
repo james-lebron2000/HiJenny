@@ -101,6 +101,11 @@ def replay(url, browser):
     expect(nomination.locator("[name=rationale]")).to_have_value(citation)
     for key in ("counterargument", "decision_evidence", "rights_needed", "rights_unknown"):
         nomination.locator(f"[name={key}]").fill("Synthetic " + key)
+    alternative = nomination.locator("[data-alternative]")
+    alternative.locator("summary").click()
+    alternative.locator("[name=alternative_trial]").select_option("NCT00000003")
+    for key in ("alternative_asset", "preference_reason", "reversal_condition"):
+        alternative.locator(f"[name={key}]").fill("Synthetic " + key)
     shared_receipts = {"trials": {"at": "2026-11-30T00:01:00Z", "value": {"items": [{
         "id": record["id"], "date": "2026-11-28", "has_results": False, "detail": "Synthetic archived status"}]}}}
     clinical.route("**/trial-checks/NCT00000001", lambda route: route.fulfill(json=shared_receipts))
@@ -257,6 +262,7 @@ def replay(url, browser):
     clinical.goto(project_url)
     progress.locator("[data-next=plan]").click()
     plan = clinical.locator("[data-plan-editor]")
+    expect(plan).to_contain_text("Synthetic reversal_condition")
     plan.locator("[name=reply_id]").select_option(index=1)
     plan.get_by_text("按资产成熟度拟定下一里程碑").click()
     plan.locator("[data-milestone]").select_option("early")
@@ -337,7 +343,7 @@ def replay(url, browser):
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")
     assert "Schedule 3" not in report and "territorial consent required" not in report
-    for section in ("Schedule 2", frozen_rationale, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
+    for section in ("会改变优先级的证据：Synthetic reversal_condition", "暂缓候选的试验编号：NCT00000003", "Schedule 2", frozen_rationale, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
                     "提名时的反对理由：Synthetic counterargument", "公开披露依据：2026-11-01", "冻结方案 v1", "结果引用文件："+fixture.name, "Synthetic missing denominator", "Synthetic signed_reference",
                     "验证对应里程碑：早期人体 · 剂量与人群选择", "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
         assert section in report, section
