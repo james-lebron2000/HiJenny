@@ -360,6 +360,10 @@ def replay(url, browser):
     plan.locator("[name=reply_id]").select_option(index=1)
     plan.get_by_text("按资产成熟度拟定下一里程碑").click()
     plan.locator("[data-milestone]").select_option("early")
+    plan.locator("[data-joint-toggle]").check()
+    plan.locator("[name=joint_status]").select_option("proposed")
+    for role in plan.locator("[data-joint-fields] input").all():
+        role.fill("Synthetic " + role.get_attribute("name"))
     plan.locator("[name=cash_amount]").fill("1200.50")
     fill_textareas(plan)
     economics = plan.locator("[data-economics]")
@@ -470,7 +474,7 @@ def replay(url, browser):
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")
     assert "Schedule 3" not in report and "territorial consent required" not in report
-    for section in ("实际减冻结预算：-25.25 CNY", "费用凭据：Synthetic invoice v1", "冻结现金预算：1200.50 CNY", "验证后的候选排序：证据仍不足以排序", "排序判断依据：Synthetic priority_basis", "会改变优先级的证据：Synthetic reversal_condition", "暂缓候选的试验编号：NCT00000003", "Schedule 2", frozen_rationale, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
+    for section in ("联合开发条款状态：我方拟议", "费用分担与超支审批：Synthetic joint_cost_share", "条款依据、版本和位置：Synthetic joint_reference", "实际减冻结预算：-25.25 CNY", "费用凭据：Synthetic invoice v1", "冻结现金预算：1200.50 CNY", "验证后的候选排序：证据仍不足以排序", "排序判断依据：Synthetic priority_basis", "会改变优先级的证据：Synthetic reversal_condition", "暂缓候选的试验编号：NCT00000003", "Schedule 2", frozen_rationale, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
                     "提名时的反对理由：Synthetic counterargument", "公开披露依据：2026-11-01", "冻结方案 v1", "结果引用文件："+fixture.name, "Synthetic missing denominator", "Synthetic signed_reference",
                     "验证对应里程碑：早期人体 · 剂量与人群选择", "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
         assert section in report, section

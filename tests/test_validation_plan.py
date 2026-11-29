@@ -29,13 +29,19 @@ def test_freeze_retry_revision_scope_and_history(tmp_path, monkeypatch):
     assert len({r.json()["event_id"] for r in results}) == 1
     assert save(dict(fields, cost="other")).status_code == 409
     assert save(dict(fields, expected_version=1, criteria="  ")).status_code == 422
-    assert save(dict(fields, expected_version=1, cost="USD 200, proposed")).status_code == 200
+    terms = dict(status="confirmed", buyer_role="Buyer reviews", partner_role="Partner provides readout",
+                 cost_share="Split per annex", result_rights="Internal review", decision_authority="Both sign",
+                 reference="Signed annex v2")
+    assert save(dict(fields, expected_version=1, joint_development={**terms, "reference": " "})).status_code == 422
+    assert save(dict(fields, expected_version=1, cost="USD 200, proposed", joint_development=terms)).status_code == 200
     reader = {**headers, "X-Project-Role": "reader"}
     history = client.get(url, headers=reader).json()
     assert not history["can_edit"]
     assert [e["after"]["version"] for e in history["versions"]] == [2, 1]
     assert history["versions"][1]["after"]["cost"] == fields["cost"]
     assert history["versions"][1]["actor"] == "editor1"
+    assert history["versions"][0]["after"]["joint_development"] == terms
+    assert "joint_development" not in history["versions"][1]["after"]
     assert client.post(url, json=fields, headers=reader).status_code == 403
     assert client.get(url, headers={**reader, "X-Org-Id": "ORG_B"}).status_code == 404
     from uuid import uuid4

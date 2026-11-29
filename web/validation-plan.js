@@ -88,6 +88,25 @@ function cashPayload(form, key) {
   return fields;
 }
 
+const jointTermLabels={buyer_role:'我方交付与责任人',partner_role:'合作方名称、交付与责任人',
+  cost_share:'费用分担与超支审批',result_rights:'验证结果的使用和披露权益',
+  decision_authority:'谁有权决定继续投入、暂停或退出',reference:'条款依据、版本和位置'};
+const jointTermStatus={proposed:'我方拟议',confirmed:'双方书面确认'};
+
+function jointTermsEditor(terms) {
+  return `<label><input type="checkbox" data-joint-toggle ${terms?'checked':''}> 本次验证涉及联合开发分工</label>
+    <fieldset data-joint-fields ${terms?'':'hidden disabled'}><legend>本里程碑的合作安排</legend>
+      <label>条款状态<select required name="joint_status"><option value="">请选择</option>${Object.entries(jointTermStatus).map(([key,label])=>
+        `<option value="${key}" ${terms?.status===key?'selected':''}>${label}</option>`).join('')}</select></label>
+      ${Object.entries(jointTermLabels).map(([key,label])=>
+        `<label>${label}<input required maxlength="3000" name="joint_${key}" value="${esc(terms?.[key] || '')}"></label>`).join('')}</fieldset>`;
+}
+
+function jointTermLines(terms) {
+  return terms?['联合开发条款状态：'+jointTermStatus[terms.status],
+    ...Object.entries(jointTermLabels).map(([key,label])=>label+'：'+terms[key])]:[];
+}
+
 function actualSpendLines(r) {
   if (!r.actual_spend) return [];
   const spend=r.actual_spend;
@@ -295,7 +314,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       state=data;
       const latest=data.versions[0]?.after || {};
       const history=data.versions.map(v=>`<details data-plan-version="${esc(v.event_id)}"><summary>版本 ${v.after.version} · ${esc(v.actor)} · ${esc(fmtDate(v.ts))}</summary>
-        ${v.after.milestone ? `<p>本次验证对应里程碑 · ${esc(milestoneGuides[v.after.milestone][0])}</p>` : ''}${v.after.cash_budget ? `<p>冻结现金预算 · ${esc(v.after.cash_budget.amount)} ${esc(v.after.cash_budget.currency)}</p>` : ''}<dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${v.after.seller_reply?`<p>引用卖方答复 · ${esc(sellerReplyCitation(v.after.seller_reply))}</p>`:''}${resultEntry(v,data)}</details>`).join('');
+        ${v.after.milestone ? `<p>本次验证对应里程碑 · ${esc(milestoneGuides[v.after.milestone][0])}</p>` : ''}${v.after.cash_budget ? `<p>冻结现金预算 · ${esc(v.after.cash_budget.amount)} ${esc(v.after.cash_budget.currency)}</p>` : ''}<dl>${validationFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(v.after[key])}</dd>`).join('')}</dl>${jointTermLines(v.after.joint_development).map(line=>`<p>${esc(line)}</p>`).join('')}${v.after.seller_reply?`<p>引用卖方答复 · ${esc(sellerReplyCitation(v.after.seller_reply))}</p>`:''}${resultEntry(v,data)}</details>`).join('');
       host.innerHTML=(history || '<p>本项目尚无冻结的验证方案。</p>')+validationDecisionHtml(data)+
         (data.can_edit ? `<form data-plan-editor><h3>${latest.version?'修订验证方案':'拟定首项验证'}</h3>
         ${data.seller_replies?.length ? `<label>引用本项目卖方答复（可选）<select name="reply_id"><option value="">不引用</option>
@@ -306,6 +325,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
         ${milestoneEditor(projectPhase || opportunity?.phase,(draft || latest).milestone)}
         ${validationEconomicsEditor()}
         ${cashEditor('冻结现金预算',(draft || latest).cash_budget)}
+        ${jointTermsEditor((draft || latest).joint_development)}
         ${draft?'<p>方案已更新。下方保留了您的草稿，请展开上方最新版核对后提交。</p>':''}
         ${validationFields.map(([key,label])=>`<label>${label}<textarea required maxlength="3000" name="${key}">${esc((draft || latest)[key] || '')}</textarea></label>`).join('')}
         <label>登记人<input name="actor" required maxlength="120" value="${esc(data.gateway_user || draft?.actor || '')}" ${data.gateway_user?'readonly':''}></label>
@@ -345,6 +365,8 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       }
       const form=host.querySelector('[data-plan-editor]');
       if (!form) return;
+      const jointToggle=form.querySelector('[data-joint-toggle]'),jointFields=form.querySelector('[data-joint-fields]');
+      jointToggle.onchange=()=>{jointFields.hidden=jointFields.disabled=!jointToggle.checked;};
       bindValidationEconomics(form);
       if (!draft && !latest.version && opportunity?.nomination) {
         form.elements.materials.value=opportunity.nomination.decision_evidence || '';
@@ -381,6 +403,13 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       form.onsubmit=async event=>{
         event.preventDefault();
         const fields=cashPayload(form,'cash_budget');
+        if (jointToggle.checked) {
+          fields.joint_development={};
+          for (const key of ['status',...Object.keys(jointTermLabels)]) {
+            fields.joint_development[key]=fields['joint_'+key];
+            delete fields['joint_'+key];
+          }
+        }
         if (!fields.milestone) delete fields.milestone;
         const button=form.querySelector('[type=submit]');
         button.disabled=true;

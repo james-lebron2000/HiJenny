@@ -539,7 +539,18 @@ class ValidationSpend(ValidationCash):
     reference: PlanText
 
 
+class JointDevelopmentTerms(BaseModel):
+    status: Literal["proposed", "confirmed"]
+    buyer_role: PlanText
+    partner_role: PlanText
+    cost_share: PlanText
+    result_rights: PlanText
+    decision_authority: PlanText
+    reference: PlanText
+
+
 class ValidationPlan(BaseModel):
+    joint_development: JointDevelopmentTerms | None = None
     cash_budget: ValidationCash | None = None
     milestone: Literal["preclinical", "early", "poc", "pivotal", "marketed"] | None = None
     reply_id: str = Field(default="", max_length=100)

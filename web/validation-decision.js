@@ -33,6 +33,7 @@ function decisionReport(data, projectId, decision) {
     '', '冻结方案 v'+plan.after.version,record(plan),
     ...(plan.after.milestone ? ['验证对应里程碑：'+milestoneGuides[plan.after.milestone][0]] : []),
     ...fields(validationFields,plan.after),
+    ...jointTermLines(plan.after.joint_development),
     ...(plan.after.cash_budget ? [`冻结现金预算：${plan.after.cash_budget.amount} ${plan.after.cash_budget.currency}`] : []),
     ...(plan.after.seller_reply ? ['引用卖方答复：'+sellerReplyCitation(plan.after.seller_reply)] : []),
     '', '验证结果',record(result),'资料截止：'+r.data_cutoff,...fields(resultFields,r),
