@@ -1,5 +1,26 @@
 'use strict';
 
+// These are candidate registry terms. Only terms selected by the reviewer enter a query.
+function suggestScreenTerms(description) {
+  const terms=[];
+  const conditions=[
+    [/非小细胞肺癌|non.small.cell lung cancer|\bNSCLC\b/i,'non-small cell lung cancer'],
+    [/结直肠癌|大肠癌|colorectal cancer/i,'colorectal cancer'],
+    [/乳腺癌|breast cancer/i,'breast cancer'],[/黑色素瘤|melanoma/i,'melanoma'],
+    [/胰腺癌|pancreatic cancer/i,'pancreatic cancer'],[/多发性骨髓瘤|multiple myeloma/i,'multiple myeloma']
+  ];
+  if (!conditions[0][0].test(description) && /肺癌|lung cancer/i.test(description))
+    terms.push({field:'condition',value:'lung cancer'});
+  for (const [pattern,value] of conditions)
+    if (pattern.test(description)) terms.push({field:'condition',value});
+  for (const [pattern,value] of [[/脑转移|brain metastas(?:es|is)/i,'"brain metastases"'],
+    [/肝转移|liver metastas(?:es|is)/i,'"liver metastases"'],[/微卫星稳定|\bMSS\b/i,'"microsatellite stable"'],
+    [/错配修复功能完整|\bpMMR\b/i,'"mismatch repair proficient"'],[/EGFR/i,'EGFR'],[/HER2/i,'HER2'],
+    [/KRAS/i,'KRAS'],[/BRAF/i,'BRAF'],[/奥希替尼|泰瑞沙|osimertinib/i,'osimertinib']])
+    if (pattern.test(description)) terms.push({field:'population_terms',value});
+  return terms;
+}
+
 function registryAliasLines(groups) {
   return (groups || []).map(g=>g.name+' · '+[...g.aliases].sort().join(' / ')).sort();
 }
@@ -330,6 +351,11 @@ function renderDiscovery() {
   const snapshots = history();
   let snapshot = requested ? snapshots.find(row => row.id === requested) : trigger ? null : snapshots[0];
   setView(`<section class="research-home" id="opportunities"><h1>筛选候选资产与潜在伙伴</h1>
+    <details class="card"><summary>从一句话拟定检索条件</summary>
+      <label>想寻找怎样的资产？<textarea id="screen-intent" maxlength="2000" placeholder="例如：想找奥希替尼治疗后伴脑转移的 EGFR 突变非小细胞肺癌资产，了解中国权益。"></textarea></label>
+      <button type="button" id="suggest-terms">使用本地词表</button>
+      <button type="button" id="model-terms" hidden></button>
+      <div id="suggested-terms" aria-live="polite"></div></details>
     <div id="screen-start"></div><form id="screen-form" class="card"><label>适应症（英文）<input name="condition" maxlength="200" placeholder="例如 melanoma"></label>
     <label>药物或干预名称<input name="intervention" maxlength="200" placeholder="例如 依达方、泰瑞沙或 pembrolizumab"></label>
     <small>适应症和干预名称至少填写一项。</small>
@@ -346,6 +372,55 @@ function renderDiscovery() {
     <p id="screen-status" role="status"></p><div id="screen-results"></div></section>`);
   const root=$('#opportunities'), form=$('#screen-form',root), select=$('#screen-history',root);
   const results=$('#screen-results',root), status=$('#screen-status',root);
+  const suggestions=$('#suggested-terms',root);
+  const intent=$('#screen-intent',root);
+  const modelButton=$('#model-terms',root);
+  let suggestionVersion=0;
+  api('/api/llm-status').then(settings=>{
+    if (root.isConnected && settings.available) {
+      modelButton.textContent='发送描述至 '+settings.model+' 拟定检索词';
+      modelButton.hidden=false;
+    }
+  }).catch(()=>{});
+  modelButton.onclick=async()=>{
+    const description=intent.value.trim();
+    if (!description) {suggestions.textContent='请填写资产描述。';return;}
+    const version=++suggestionVersion;
+    suggestions.textContent='正在拟定候选检索词…';
+    try {
+      const response=await api('/api/discovery/propose-terms',jsonOptions('POST',{description}));
+      if (version===suggestionVersion) showTerms(response.terms);
+    } catch (error) {if (version===suggestionVersion) suggestions.textContent=error.message;}
+  };
+  intent.oninput=()=>{suggestionVersion++;suggestions.replaceChildren();};
+  $('#suggest-terms',root).onclick=()=>{suggestionVersion++;showTerms(suggestScreenTerms(intent.value));};
+  function showTerms(terms) {
+    if (!terms.length) {
+      suggestions.textContent='未识别适应症或人群词，请在下方直接填写公开检索条件。';
+      return;
+    }
+    suggestions.innerHTML='<p>请选择要检索的词。同一字段内的多个词将用 AND 连接；可在下方修改为 OR 或排除条件。团队资源和交易地区需另行评估。</p>'+
+      terms.map(({field,value},i)=>`<label><input type="checkbox" data-term="${i}"> ${field==='condition'?'适应症':'登记全文'} · ${esc(value)}</label>`).join('')+
+      '<button type="button" data-apply-terms>加入当前筛选条件</button><p role="status"></p>';
+    suggestions.querySelector('[data-apply-terms]').onclick=()=>{
+      const selected=[...suggestions.querySelectorAll('input:checked')].map(box=>terms[Number(box.dataset.term)]);
+      const message=suggestions.querySelector('[role=status]');
+      if (!selected.length) {message.textContent='请先选择检索词。';return;}
+      const edits=[];
+      for (const field of ['condition','population_terms']) {
+        const input=form.elements[field];
+        const values=selected.filter(term=>term.field===field).map(term=>term.value);
+        if (!values.length) continue;
+        const value=[...(input.value.trim()?['('+input.value.trim()+')']:[]),...values].join(' AND ');
+        if (value.length>input.maxLength) {message.textContent='合并后超过字段长度，请在筛选表单中调整。';return;}
+        edits.push([input,value]);
+      }
+      for (const [input,value] of edits) input.value=value;
+      suggestions.replaceChildren();
+      status.textContent='检索条件已填入。核对人群逻辑和已有筛选项后即可检索。';
+      form.elements.condition.focus();
+    };
+  }
   let busy=false;
   function lock(value) {
     busy=value;

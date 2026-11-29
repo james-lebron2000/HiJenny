@@ -132,3 +132,25 @@ def test_shared_candidate_snapshot_is_immutable_and_scoped(tmp_path, monkeypatch
     assert result.json()["items"] == cohort["items"] and result.json()["total"] == 21
     assert client.get(url, headers={**headers, "X-Org-Id": "ORG_B"}).status_code == 404
     assert client.get(url, headers={**headers, "X-Project-Ids": "prj_other"}).status_code == 404
+
+
+def test_model_search_terms_validate_gateway_response(monkeypatch):
+    import pytest
+    from fastapi import HTTPException
+    from hijenny.api import discovery
+
+    monkeypatch.setattr(discovery.config, "llm_available", lambda: True)
+    client = httpx.AsyncClient
+    intent = discovery.SearchIntent(description="寻找有临床证据的结直肠癌资产")
+
+    def run(content):
+        def respond(request):
+            assert intent.description in request.content.decode()
+            return httpx.Response(200, json={"choices": [{"message": {"content": content}}]})
+        monkeypatch.setattr(discovery.httpx, "AsyncClient", lambda **kw: client(transport=httpx.MockTransport(respond)))
+        return asyncio.run(discovery.propose_terms(intent))
+
+    assert run('{"terms":[{"field":"condition","value":"colorectal cancer"}]}').terms[0].value == "colorectal cancer"
+    with pytest.raises(HTTPException) as error:
+        run('{"terms":[{"field":"rights","value":"China"}]}')
+    assert error.value.status_code == 502

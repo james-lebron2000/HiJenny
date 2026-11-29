@@ -8,12 +8,51 @@ from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, Field, field_validator, model_validator
 from sqlalchemy import text
 
-from hijenny import store
+from hijenny import config, store
 from hijenny.api.org_scope import check_project_role, project_grants, request_org
 from hijenny.asset_names import chinese_search_name
 
 router = APIRouter()
 REGISTRY = "https://clinicaltrials.gov/api/v2/studies"
+
+
+class SearchIntent(BaseModel):
+    description: str = Field(min_length=1, max_length=2000)
+
+
+class ProposedTerm(BaseModel):
+    field: Literal["condition", "population_terms"]
+    value: str = Field(min_length=1, max_length=160)
+
+
+class ProposedTerms(BaseModel):
+    terms: list[ProposedTerm] = Field(max_length=20)
+
+
+@router.post("/api/discovery/propose-terms", dependencies=[Depends(check_project_role)])
+async def propose_terms(request: SearchIntent):
+    if not config.llm_available():
+        raise HTTPException(503, "模型未启用，可使用本地词表。")
+    prompt = (
+        "Extract possible English ClinicalTrials.gov search terms from the user's description. "
+        "Return a JSON object with terms, an array of {field,value}. field is condition (disease) "
+        "or population_terms (biomarker, site of disease, prior treatment). Each value is ONE term "
+        "supported by the description. Do not include team details, commercial territories, rights, "
+        "counterparties, prices or generic BD terms. Omit ambiguous or negated attributes. "
+        "Do not invent a narrower disease. Return an empty array if nothing applies."
+    )
+    try:
+        async with httpx.AsyncClient(timeout=config.LLM_TIMEOUT_S) as client:
+            response = await client.post(config.LLM_BASE_URL.rstrip("/") + "/chat/completions",
+                headers={"Authorization": "Bearer " + config.LLM_API_KEY},
+                json={"model": config.LLM_MODEL, "temperature": 0, "response_format": {"type": "json_object"},
+                      "messages": [{"role": "system", "content": prompt},
+                                   {"role": "user", "content": request.description}]})
+            response.raise_for_status()
+            content = response.json()["choices"][0]["message"]["content"]
+            return ProposedTerms.model_validate_json(content)
+    except (httpx.HTTPError, ValueError, TypeError, KeyError, IndexError) as exc:
+        raise HTTPException(502, "模型未返回可用检索词，可使用本地词表。") from exc
 
 
 class Criteria(BaseModel):

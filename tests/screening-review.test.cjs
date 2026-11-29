@@ -31,3 +31,12 @@ test('group registered drugs across trials while preserving combinations, separa
   assert.equal(groups[0].trials.size,2);
   assert.equal(groups[0].trials.get('a').arms.size,2);
 });
+
+test('local intent suggestions preserve prior treatment and separate commercial territory from trial site',()=>{
+  const suggest=runInNewContext(readFileSync(join(__dirname,'../web/discovery.js'),'utf8')+'\nsuggestScreenTerms');
+  const terms=JSON.parse(JSON.stringify(suggest('希望取得中国权益，找 EGFR 突变非小细胞肺癌，奥希替尼后进展伴脑转移')));
+  assert.deepEqual(terms,[{field:'condition',value:'non-small cell lung cancer'},
+    {field:'population_terms',value:'"brain metastases"'},{field:'population_terms',value:'EGFR'},
+    {field:'population_terms',value:'osimertinib'}]);
+  assert.equal(suggest('中国独家选择权').length,0);
+});
