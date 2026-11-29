@@ -193,6 +193,45 @@ function groupScreenedDrugs(rows) {
   return {groups:[...groups.values()],missing:rows.filter(row=>row.drug_interventions==null).length};
 }
 
+function crossTrialAliases(rows) {
+  const key=(type,name)=>type+'|'+name.trim().replace(/\s+/g,' ').toLowerCase();
+  const primaries=new Map();
+  const links=new Map();
+  for (const row of rows) {
+    for (const drug of row.drug_interventions || []) {
+      const primary=key(drug.type,drug.name);
+      if (!primaries.has(primary)) primaries.set(primary,new Map());
+      const trials=primaries.get(primary);
+      if (!trials.has(row.id)) trials.set(row.id,{id:row.id,name:drug.name,arms:new Set()});
+      for (const arm of drug.arms) trials.get(row.id).arms.add([arm.label,arm.type].filter(Boolean).join(' · '));
+    }
+  }
+  for (const row of rows) {
+    for (const drug of row.drug_interventions || []) {
+      const primary=key(drug.type,drug.name);
+      for (const alias of drug.aliases || []) {
+        const other=key(drug.type,alias);
+        if (primary===other || !primaries.has(other)) continue;
+        const targets=[...primaries.get(other).values()].filter(t=>t.id!==row.id);
+        if (targets.length) links.set(JSON.stringify([row.id,primary,other]),{
+          source:primaries.get(primary).get(row.id),alias,targets,type:drug.type
+        });
+      }
+    }
+  }
+  return [...links.values()];
+}
+
+function aliasReview(rows) {
+  const links=crossTrialAliases(rows);
+  if (!links.length) return '';
+  const trial=t=>`<a href="${esc(sourceLink(t))}" target="_blank" rel="noopener noreferrer">${esc(t.id)}</a> · ${esc(t.name)} · ${esc([...t.arms].join(' / ') || '组别未列明')}`;
+  return `<details><summary>跨试验登记别名线索（${links.length}）</summary>
+    <p>一项干预的登记别名与其他试验同类型干预的主名称一致。请核对制剂、组合成分及组别后判断资产身份。</p>
+    ${links.map(link=>`<p>${trial(link.source)} · 登记别名 ${esc(link.alias)}<br>
+      对应登记：${link.targets.map(trial).join('<br>')}</p>`).join('')}</details>`;
+}
+
 function disclosureCutoff(created) {
   const date=new Date(created);
   if (!created || !Number.isFinite(date.getTime())) return '';
@@ -237,7 +276,7 @@ function drugGroupSummary(rows,created) {
   const {groups,missing}=groupScreenedDrugs(rows);
   const note=missing ? `<p>${missing} 项试验的快照未收录干预类型，须从登记原文核对。</p>` : '';
   return `<details class="card"><summary>按登记药物或生物制品汇总（${groups.length} 个名称）</summary>
-    <p>相同类型和登记名称归在一起。组合名称保留完整；各项试验列出登记组别，供核对试验药和对照药。</p>${note}`+
+    <p>相同类型和登记名称归在一起。组合名称保留完整；各项试验列出登记组别，供核对试验药和对照药。</p>${note}${aliasReview(rows)}`+
     groups.map(g=>`<details><summary>${esc(g.name)} · ${g.trials.size} 项试验</summary><ul>`+
       [...g.trials.values()].map(({row,arms})=>`<li><a href="${esc(sourceLink(row))}" target="_blank" rel="noopener noreferrer">${esc(row.id)} · ${esc(row.title)}</a>
         · ${esc(row.phases.join(' / ') || '阶段未披露')} · ${esc(registryResultLabel(row.has_results))}
@@ -372,6 +411,10 @@ function downloadOpportunityReport(snapshot, baseline, changes) {
   for (const g of groups) {
     lines.push(g.name+' · '+g.type+' · '+g.trials.size+' 项试验');
     for (const {row,arms} of g.trials.values()) lines.push(row.id+' · 关联组别 '+([...arms].join(' / ') || '登记未列明'));
+  }
+  for (const link of crossTrialAliases(snapshot.items)) {
+    lines.push('跨试验别名线索 · '+link.type+' · '+link.source.id+' · '+link.source.name+' · 登记别名 '+link.alias);
+    for (const target of link.targets) lines.push('对应登记 · '+target.id+' · '+target.name+' · '+([...target.arms].join(' / ') || '组别未列明'));
   }
   if (snapshot.items.length) {
     lines.push('', '建议核查顺序（同类保留检索顺序）');

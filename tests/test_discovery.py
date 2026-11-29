@@ -36,7 +36,7 @@ def test_filtered_page_preserves_registry_scope_and_continuation():
         assert result["items"][0]["countries"] == ["China", "Japan"]
         assert result["items"][0]["intervention_aliases"] == [{"name": "Drug A", "aliases": ["DA-01"]}]
         assert result["items"][0]["drug_interventions"] == [
-            {"name": "Drug A", "type": "DRUG", "arms": [{"label": "Arm A", "type": "EXPERIMENTAL"}]}]
+            {"name": "Drug A", "type": "DRUG", "aliases": ["DA-01"], "arms": [{"label": "Arm A", "type": "EXPERIMENTAL"}]}]
         assert result["items"][0]["interventions"] == ["Drug A", "Placebo"]
     asyncio.run(check())
 

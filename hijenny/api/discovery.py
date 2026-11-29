@@ -128,6 +128,7 @@ async def fetch_screen(client, request):
         arms = protocol.get("armsInterventionsModule", {})
         arm_types = {group["label"]: group.get("type", "") for group in arms.get("armGroups", []) if group.get("label")}
         drugs = [{"name": item["name"], "type": item["type"],
+                  "aliases": list(dict.fromkeys(item.get("otherNames") or [])),
                   "arms": [{"label": label, "type": arm_types.get(label, "")} for label in item.get("armGroupLabels", [])]}
                  for item in arms.get("interventions", [])
                  if item.get("name") and item.get("type") in {"DRUG", "BIOLOGICAL"}]
@@ -234,6 +235,7 @@ class TrialArm(BaseModel):
 
 
 class DrugIntervention(BaseModel):
+    aliases: list[str] = Field(default_factory=list)
     name: str
     type: Literal["DRUG", "BIOLOGICAL"]
     arms: list[TrialArm]

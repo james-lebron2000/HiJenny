@@ -47,3 +47,11 @@ test('review order retains nomination indices and the registry reason even for i
   assert.equal(queue(rows).map(item=>item.index).join(','),'2,1,3,0');
   assert.match(review(rows[2],3,4).counterargument,/Funding ended/);
 });
+
+test('typed explicit aliases link to other trial primary names without inferring transitive or split combinations',()=>{
+  const lookup=runInNewContext(readFileSync(join(__dirname,'../web/discovery.js'),'utf8')+'\ncrossTrialAliases');
+  const row=(id,name,aliases,type='DRUG')=>({id,drug_interventions:[{name,type,aliases,arms:[{label:id,type:'EXPERIMENTAL'}]}]});
+  const links=lookup([row('1','A',['Code B','code b','C + D']),row('2','CODE  B',['E']),
+    row('3','E',[]),row('4','C',[]),row('5','CODE B',[],'BIOLOGICAL'),{id:'6'}]);
+  assert.deepEqual(Array.from(links,l=>[l.source.id,l.targets.map(t=>t.id).join(',')]),[['1','2'],['2','3']]);
+});
