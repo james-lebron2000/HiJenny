@@ -107,6 +107,21 @@ def replay(url, browser):
     clinical.locator("#validation-plan summary").first.click()
     plan = clinical.locator("[data-plan-editor]")
     fill_textareas(plan)
+    economics = plan.locator("[data-economics]")
+    economics.locator("summary").click()
+    for selector, value in (("unit", "人民币万元"), ("asof", "2026-11-28"),
+                            ("basis", "Synthetic valuation"), ("expense", "80")):
+        economics.locator(f"[data-{selector}]").fill(value)
+    for row, (prob, value) in zip(economics.locator("[data-scenario]").all(),
+                                  [("40", "600"), ("60", "-300"), ("1", "0")]):
+        row.locator("[data-prob]").fill(prob)
+        row.locator("[data-value]").fill(value)
+    economics.locator("[data-calculate]").click()
+    expect(economics.locator("[data-adopt]")).to_be_disabled()
+    economics.locator("[data-prob]").last.fill("0")
+    economics.locator("[data-calculate]").click()
+    expect(economics.locator("[data-estimate]")).to_contain_text("验证总成本上限：180")
+    economics.locator("[data-adopt]").click()
     plan.locator("[name=actor]").fill("Clinical lead")
     plan.locator("button[type=submit]").click()
     clinical.get_by_text("版本 1 · Clinical lead", exact=False).click()
@@ -143,7 +158,7 @@ def replay(url, browser):
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")
     for section in ("冻结方案 v1", "Synthetic missing denominator", "Synthetic signed_reference",
-                    "决定后：Synthetic after_next_milestone"):
+                    "相对当前最优的净增益：100", "决定后：Synthetic after_next_milestone"):
         assert section in report, section
 
 

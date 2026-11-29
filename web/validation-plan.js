@@ -181,6 +181,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
           <p data-reply-preview></p>` : ''}
         ${nominationResources(opportunity?.nomination)}
         ${milestoneEditor(projectPhase || opportunity?.phase)}
+        ${validationEconomicsEditor()}
         ${draft?'<p>方案已更新。下方保留了您的草稿，请展开上方最新版核对后提交。</p>':''}
         ${validationFields.map(([key,label])=>`<label>${label}<textarea required maxlength="3000" name="${key}">${esc((draft || latest)[key] || '')}</textarea></label>`).join('')}
         <label>登记人<input name="actor" required maxlength="120" value="${esc(data.gateway_user || draft?.actor || '')}" ${data.gateway_user?'readonly':''}></label>
@@ -212,6 +213,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
       }
       const form=host.querySelector('[data-plan-editor]');
       if (!form) return;
+      bindValidationEconomics(form);
       if (!draft && !latest.version && opportunity?.nomination) {
         form.elements.materials.value=opportunity.nomination.decision_evidence || '';
       }
