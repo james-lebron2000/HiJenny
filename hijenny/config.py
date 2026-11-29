@@ -21,6 +21,7 @@ SAMPLE_PACKAGE_DIR = REPO_ROOT / "data" / "sample_package"
 # ---------------------------------------------------------------------------
 LLM_BASE_URL = os.getenv("HIJENNY_LLM_BASE_URL", "https://api.openai.com/v1")
 LLM_API_KEY = os.getenv("HIJENNY_LLM_API_KEY", "")
+PUBLIC_COMPARISON_LLM = os.getenv("HIJENNY_PUBLIC_COMPARISON_LLM", "0") == "1"
 LLM_MODEL = os.getenv("HIJENNY_LLM_MODEL", "gpt-4o-mini")
 LLM_TIMEOUT_S = float(os.getenv("HIJENNY_LLM_TIMEOUT", "120"))
 LLM_MAX_PAGES_PER_CALL = int(os.getenv("HIJENNY_LLM_MAX_PAGES", "6"))
@@ -60,3 +61,7 @@ def ensure_dirs() -> None:
 
 def llm_available() -> bool:
     return bool(LLM_API_KEY) and EXTRACT_MODE in {"hybrid", "llm"}
+
+
+def comparison_llm_available() -> bool:
+    return llm_available() or (PUBLIC_COMPARISON_LLM and bool(LLM_API_KEY))

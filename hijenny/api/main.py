@@ -647,6 +647,7 @@ def create_app() -> FastAPI:
         available = config.llm_available()
         return {
             "available": available,
+            "comparison_model": config.LLM_MODEL if config.comparison_llm_available() else None,
             "mode": config.EXTRACT_MODE,
             "model": config.LLM_MODEL if available else None,
             "base_url": config.LLM_BASE_URL if available else None,

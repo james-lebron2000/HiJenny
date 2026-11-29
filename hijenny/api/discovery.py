@@ -85,7 +85,7 @@ async def comparison_questions(request: ComparisonRequest):
     evidence = {row.nct: row.excerpts for row in request.candidates}
     if len(evidence) != 2:
         raise HTTPException(422, "请选择不同的候选试验。")
-    if not config.llm_available():
+    if not config.comparison_llm_available():
         raise HTTPException(503, "模型未启用，可继续使用项目证据对照表。")
     prompt = (
         "Compare the supplied public trial excerpts as evidence for a BD diligence review. "

@@ -312,3 +312,13 @@ def test_comparison_questions_bind_verbatim_excerpts_to_distinct_trials(monkeypa
     with pytest.raises(HTTPException) as exc:
         asyncio.run(discovery.comparison_questions(req))
     assert exc.value.status_code == 502
+
+
+def test_public_comparison_can_run_with_private_extraction_off(monkeypatch):
+    from hijenny import config
+    monkeypatch.setattr(config, "EXTRACT_MODE", "rules")
+    monkeypatch.setattr(config, "LLM_API_KEY", "test")
+    monkeypatch.setattr(config, "PUBLIC_COMPARISON_LLM", True)
+    assert config.comparison_llm_available() and not config.llm_available()
+    monkeypatch.setattr(config, "LLM_API_KEY", "")
+    assert not config.comparison_llm_available()

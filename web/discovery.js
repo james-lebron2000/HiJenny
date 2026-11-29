@@ -220,8 +220,9 @@ function bindSharedComparison(panel,snapshot,project,modelSettings) {
       rows.map(([key,label])=>`<tr><th>${label}</th>${drafts.map(d=>'<td>'+esc(d?d[key]:'项目回执读取失败，请重试')+'</td>').join('')}</tr>`).join('')+
       '</tbody></table></div>'+indices.map((idx,i)=>drafts[i]?`<button type="button" data-compare-adopt="${i}">将 ${esc(snapshot.items[idx].id)} 对照结果填入提名空白项</button>`:'').join('');
     modelSettings.then(settings=>{
-      if (!settings?.available || !body.isConnected || version!==generation || drafts.some(d=>!d)) return;
-      body.insertAdjacentHTML('beforeend',`<button type="button" data-model-compare>将两项登记的公开摘录发送至 ${esc(settings.model)}，拟定优先核查问题</button><div data-model-review aria-live="polite"></div>`);
+      const model=settings?.comparison_model || (settings?.available && settings.model);
+      if (!model || !body.isConnected || version!==generation || drafts.some(d=>!d)) return;
+      body.insertAdjacentHTML('beforeend',`<button type="button" data-model-compare>将两项登记的公开摘录发送至 ${esc(model)}，拟定优先核查问题</button><div data-model-review aria-live="polite"></div>`);
       const ask=body.querySelector('[data-model-compare]'),output=body.querySelector('[data-model-review]');
       ask.onclick=async()=>{
         ask.disabled=true;output.textContent='正在根据公开摘录拟定问题…';

@@ -80,7 +80,7 @@ def replay(url, browser):
     bd.locator("#share-set").click()
     shared = bd.get_by_text("打开项目候选集", exact=True)
     expect(shared).to_be_visible()
-    clinical.route("**/api/llm-status", lambda route: route.fulfill(json={"available": True, "model": "Synthetic gateway"}))
+    clinical.route("**/api/llm-status", lambda route: route.fulfill(json={"available": False, "model": None, "comparison_model": "Synthetic gateway"}))
     clinical.goto(url + "/" + shared.get_attribute("href"))
     expect(clinical.locator("#screen-status")).to_contain_text("已打开项目共享版本")
     expect(clinical.locator("#screen-next")).to_be_visible()

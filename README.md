@@ -262,6 +262,7 @@ progress = pipeline.progress(store.get_run(...))  # 或使用 GET /api/runs/{run
 | `HIJENNY_LLM_BASE_URL` | `https://api.openai.com/v1` | 任意 OpenAI 兼容端点 |
 | `HIJENNY_LLM_API_KEY` | 空 | 为空则强制离线规则模式 |
 | `HIJENNY_LLM_MODEL` | `gpt-4o-mini` | 模型名称 |
+| `HIJENNY_PUBLIC_COMPARISON_LLM` | `0` | 设为 `1` 可在规则抽取模式下单独启用公开候选比较，使用已配置的模型网关和密钥。 |
 | `HIJENNY_LLM_TIMEOUT` | `120` | 单次请求超时（秒） |
 | `HIJENNY_LLM_MAX_PAGES` | `6` | 单次 LLM 调用的页数窗口 |
 | `HIJENNY_LLM_RETRIES` | `2` | 失败重试次数 |
@@ -363,7 +364,7 @@ A: 扫描件会被标记为 `scanned` 并以解析质量提示，MVP 不做 OCR�
 A: 解析支持中文文本；但临床抽取规则目前主要针对英文 CSR/IB/SAP 表述调优，中文资料召回可能下降（报告中会体现抽取失败/缺口，不会编造）。
 
 **Q: 数据会上传到第三方吗？**
-A: 默认不会。只有显式设置 `HIJENNY_LLM_API_KEY` 且 `HIJENNY_EXTRACT_MODE` 非 `rules` 时才会调用你配置的端点。
+A: 公开候选比较也支持单独启用，并在用户选择发送摘录时调用模型。项目资料抽取只有显式设置 `HIJENNY_LLM_API_KEY` 且 `HIJENNY_EXTRACT_MODE` 非 `rules` 时才会调用你配置的端点。
 
 ## 14. 安全与限制
 
