@@ -40,3 +40,10 @@ test('local intent suggestions preserve prior treatment and separate commercial 
     {field:'population_terms',value:'osimertinib'}]);
   assert.equal(suggest('中国独家选择权').length,0);
 });
+
+test('review order retains nomination indices and the registry reason even for interrupted trials with posted results',()=>{
+  const queue=runInNewContext(readFileSync(join(__dirname,'../web/discovery.js'),'utf8')+'\nscreeningQueue');
+  const rows=[{}, {has_results:true}, {status:'WITHDRAWN',has_results:true,why_stopped:'Funding ended'}, {has_results:true}];
+  assert.equal(queue(rows).map(item=>item.index).join(','),'2,1,3,0');
+  assert.match(review(rows[2],3,4).counterargument,/Funding ended/);
+});

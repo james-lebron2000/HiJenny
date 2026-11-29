@@ -12,6 +12,7 @@ def test_filtered_page_preserves_registry_scope_and_continuation():
     criteria = Criteria(condition="melanoma", population_terms=" BRAF AND progression ", phase="PHASE2", results="Yes", intervention="Drug A", sponsor="Example", country="Japan")
 
     def respond(request):
+        assert "WhyStopped" in request.url.params["fields"].split(",")
         assert request.url.params["query.cond"] == "melanoma"
         assert request.url.params["query.term"] == "BRAF AND progression"
         assert request.url.params["query.intr"] == "Drug A"
@@ -20,7 +21,7 @@ def test_filtered_page_preserves_registry_scope_and_continuation():
         assert request.url.params["pageToken"] == "cursor-1"
         return httpx.Response(200, json={"studies": [{"hasResults": True, "protocolSection": {
             "identificationModule": {"nctId": "NCT00000001", "briefTitle": "Trial"},
-            "statusModule": {"resultsFirstPostDateStruct": {"date": "2024-01-01"}},
+            "statusModule": {"whyStopped": "Funding ended", "resultsFirstPostDateStruct": {"date": "2024-01-01"}},
             "contactsLocationsModule": {"locations": [{"country": "Japan"}, {"country": "Japan"}, {"country": "China"}, {}]},
             "armsInterventionsModule": {"armGroups": [{"label": "Arm A", "type": "EXPERIMENTAL"}],
                                        "interventions": [{"name": "Drug A", "type": "DRUG", "armGroupLabels": ["Arm A"], "otherNames": ["DA-01", "DA-01"]}, {"name": "Placebo"}]},
@@ -31,6 +32,7 @@ def test_filtered_page_preserves_registry_scope_and_continuation():
             result = await fetch_screen(client, RegistryScreen(criteria=criteria, cursor="cursor-1"))
         assert result["cursor"] == "cursor-2" and result["total"] is None
         assert result["items"][0]["has_results"] is True and result["items"][0]["results_posted"] == "2024-01-01"
+        assert result["items"][0]["why_stopped"] == "Funding ended"
         assert result["items"][0]["countries"] == ["China", "Japan"]
         assert result["items"][0]["intervention_aliases"] == [{"name": "Drug A", "aliases": ["DA-01"]}]
         assert result["items"][0]["drug_interventions"] == [

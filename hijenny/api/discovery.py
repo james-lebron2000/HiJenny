@@ -94,7 +94,7 @@ class RegistryScreen(BaseModel):
 async def fetch_screen(client, request):
     criteria = request.criteria
     params = {"countTotal": "true", "pageSize": 20,
-              "fields": "NCTId,BriefTitle,LeadSponsorName,Condition,Phase,OverallStatus,InterventionName,InterventionOtherName,InterventionType,InterventionArmGroupLabel,ArmGroupLabel,ArmGroupType,LastUpdatePostDate,LocationCountry,HasResults,ResultsFirstPostDate"}
+              "fields": "NCTId,BriefTitle,LeadSponsorName,Condition,Phase,OverallStatus,WhyStopped,InterventionName,InterventionOtherName,InterventionType,InterventionArmGroupLabel,ArmGroupLabel,ArmGroupType,LastUpdatePostDate,LocationCountry,HasResults,ResultsFirstPostDate"}
     if criteria.condition:
         params["query.cond"] = criteria.condition
     if criteria.population_terms:
@@ -142,6 +142,7 @@ async def fetch_screen(client, request):
                                      for item in arms.get("interventions", []) if item.get("name") and item.get("otherNames")],
             "interventions": [item["name"] for item in arms.get("interventions", []) if item.get("name")],
             "status": status.get("overallStatus", ""),
+            "why_stopped": status.get("whyStopped", ""),
             "has_results": study.get("hasResults"),
             "results_posted": (status.get("resultsFirstPostDateStruct") or {}).get("date", ""),
             "updated": status.get("lastUpdatePostDateStruct", {}).get("date", ""),
@@ -220,6 +221,7 @@ class ScreenedTrial(BaseModel):
     countries: list[str] | None = None
     intervention_aliases: list[InterventionAliases] | None = None
     status: str = ""
+    why_stopped: str | None = None
     updated: str = ""
     has_results: bool | None = None
     results_posted: str = ""

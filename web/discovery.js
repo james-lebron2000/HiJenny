@@ -106,6 +106,18 @@ function nominationRows(record) {
   return record?.nomination ? nominationFields.map(([key,label])=>[label,record.nomination[key] || '未登记']) : [];
 }
 
+function interruptedTrial(row) {
+  return ['SUSPENDED','TERMINATED','WITHDRAWN'].includes(row.status);
+}
+
+function screeningQueue(rows) {
+  const actions=['核对研究中断原因','复核已公布的登记结果','查找读出或补齐登记资料'];
+  return rows.map((row,index)=>{
+    const priority=interruptedTrial(row) ? 0 : row.has_results===true ? 1 : 2;
+    return {row,index,priority,action:actions[priority]};
+  }).sort((a,b)=>a.priority-b.priority || a.index-b.index);
+}
+
 function screeningReview(row,postedCount,cohortSize) {
   const posted=row.has_results===true;
   const phase=row.phases?.join(' / ') || '阶段未披露';
@@ -122,9 +134,11 @@ function screeningReview(row,postedCount,cohortSize) {
     decision_evidence='核对当前登记结果页及其首次公布日期，保留该快照与最新记录的差异。';
   }
   if (row.interventions?.length>1) counterargument+=' 登记列有多项干预，需查明各臂的实际用药与疗效归属。';
-  if (['SUSPENDED','TERMINATED','WITHDRAWN'].includes(row.status)) {
-    counterargument+=` 登记状态为 ${row.status}，停止或暂停原因待核。`;
-    decision_evidence='先取得登记所列中断原因、发生时间及对后续开发的影响，再决定是否继续核查临床读出。';
+  if (interruptedTrial(row)) {
+    counterargument+=` 登记状态为 ${row.status}。`+
+      (row.why_stopped ? '登记所述中断原因：'+row.why_stopped : '停止或暂停原因待核。');
+    decision_evidence=row.why_stopped ? '核对登记中断原因的支持文件、涉及组别及对本资产的适用性。' :
+      '先取得登记所列中断原因、发生时间及对后续开发的影响，再决定是否继续核查临床读出。';
   }
   return {rationale,counterargument:`${row.id} · ${counterargument}`,decision_evidence:`${row.id} · ${decision_evidence}`};
 }
@@ -200,11 +214,11 @@ function screeningComparison(rows) {
   if (!rows.length) return '';
   const postedCount=rows.filter(row=>row.has_results===true).length;
   return `<details class="card"><summary>比较同批试验的证据与待核问题（${rows.length}）</summary>
-    <p>按登记字段生成核查草稿，保留检索顺序。权利范围须另查授权文件。</p>
+    <p>优先核对中断原因，其次复核已公布结果，再查找其他读出。组内保留检索顺序。资产价值和权利范围需另行评估。</p>
     <div class="comparison-scroll" tabindex="0"><table><thead><tr><th>试验及阶段</th><th>登记干预与结果</th><th>主要疑点</th><th>可能改变判断的证据</th></tr></thead><tbody>`+
-    rows.map((row,i)=>{
+    screeningQueue(rows).map(({row,index:i,action})=>{
       const draft=screeningReview(row,postedCount,rows.length);
-      return `<tr><td><a href="${esc(sourceLink(row))}" target="_blank" rel="noopener noreferrer">${esc(row.id)}</a><br>${esc(row.phases?.join(' / ') || '阶段未披露')}</td>
+      return `<tr><td><strong>${action}</strong><br><a href="${esc(sourceLink(row))}" target="_blank" rel="noopener noreferrer">${esc(row.id)}</a><br>${esc(row.phases?.join(' / ') || '阶段未披露')}</td>
         <td>${esc(row.interventions?.join(' / ') || '干预未披露')}<br>${esc(registryResultLabel(row.has_results))}</td>
         <td>${esc(draft.counterargument)}</td><td>${esc(draft.decision_evidence)}<br><button type="button" class="btn sm" data-adopt-review="${i}">带入提名空白项</button></td></tr>`;
     }).join('')+'</tbody></table></div></details>';
@@ -226,7 +240,7 @@ function opportunityOrigin(record) {
 }
 
 const opportunityFields = {title:'登记标题', sponsor:'申办方', conditions:'适应症', phases:'阶段', countries:'研究中心所在国家或地区',
-  interventions:'登记干预', status:'试验状态', updated:'登记更新日'};
+  interventions:'登记干预', status:'试验状态', why_stopped:'登记中断原因', updated:'登记更新日'};
 
 function opportunityChanges(before, after) {
   const oldRows = new Map(before.items.map(row => [row.id,row]));
@@ -239,6 +253,7 @@ function opportunityChanges(before, after) {
     const fields = [];
     for (const [key,label] of Object.entries(opportunityFields)) {
       if (key === 'countries' && !Object.hasOwn(old,key)) continue;
+      if (key==='why_stopped' && (old[key]==null || row[key]==null)) continue;
       const previous = format(old[key]), current = format(row[key]);
       if (previous !== current) fields.push({label, previous, current});
     }
@@ -322,13 +337,17 @@ function downloadOpportunityReport(snapshot, baseline, changes) {
     lines.push(g.name+' · '+g.type+' · '+g.trials.size+' 项试验');
     for (const {row,arms} of g.trials.values()) lines.push(row.id+' · 关联组别 '+([...arms].join(' / ') || '登记未列明'));
   }
+  if (snapshot.items.length) {
+    lines.push('', '建议核查顺序（同类保留检索顺序）');
+    for (const {row,action} of screeningQueue(snapshot.items)) lines.push(row.id+' · '+action);
+  }
   lines.push('', '候选试验（'+snapshot.items.length+' 条）');
   for (const row of snapshot.items) {
     lines.push('', row.id+' · '+row.title, sourceLink(row));
     for (const [key,label] of Object.entries(opportunityFields)) {
       if (key==='title') continue;
       const value=row[key];
-      lines.push(label+' · '+(value===undefined?'此版未采集':(Array.isArray(value)?value.join(' / '):value) || '未披露'));
+      lines.push(label+' · '+(value==null?'此版未采集':(Array.isArray(value)?value.join(' / '):value) || '未披露'));
     }
     if (row.intervention_aliases) lines.push('登记干预别名 · '+(registryAliasLines(row.intervention_aliases).join('；') || '未披露'));
     lines.push(registryResultLabel(row.has_results));
