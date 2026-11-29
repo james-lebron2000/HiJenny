@@ -34,6 +34,7 @@ from pydantic import BaseModel, Field, StringConstraints, field_validator
 
 from hijenny import config, exports, pipeline, reporting, store
 from sqlalchemy import text
+from hijenny.api.discovery import CandidateReviewSnapshot
 from hijenny.api.org_scope import PrivateProjectCachePolicy, check_project_role, gateway_user, project_grants, request_org, require_project, review_actor
 from hijenny.parse_coverage import pdf_review_ranges
 from hijenny import diligence
@@ -1330,6 +1331,34 @@ def create_app() -> FastAPI:
                 raise HTTPException(409, "请刷新并核对该回执的全部独立复核意见。")
             return store.log_review_event(session, project_id, "validation_decision", result_id, actor,
                                           "register_signed_decision", after=fields)
+
+    @project_api.get("/api/projects/{project_id}/candidate-sets")
+    def list_candidate_sets(project_id: str):
+        with store.session_scope() as session:
+            _project_or_404(session, project_id)
+            return store.list_candidate_sets(session, project_id)
+
+    @project_api.get("/api/projects/{project_id}/candidate-sets/{snapshot_id}")
+    def get_candidate_set(project_id: str, snapshot_id: UUID):
+        with store.session_scope() as session:
+            _project_or_404(session, project_id)
+            snapshot = store.get_candidate_set(session, project_id, str(snapshot_id))
+            if snapshot is None:
+                raise HTTPException(404, "此项目中找不到指定候选集。")
+            return snapshot
+
+    @project_api.post("/api/projects/{project_id}/candidate-sets")
+    def share_candidate_set(project_id: str, payload: CandidateReviewSnapshot):
+        snapshot = payload.model_dump(mode="json", exclude_unset=True)
+        with store.session_scope() as session:
+            session.execute(text("BEGIN IMMEDIATE"))
+            _project_or_404(session, project_id)
+            existing = store.get_candidate_set(session, project_id, str(payload.id))
+            if existing is None:
+                store.save_candidate_set(session, project_id, snapshot)
+            elif existing != snapshot:
+                raise HTTPException(409, "同编号候选集已保存其他内容。")
+        return {"snapshot_id": str(payload.id)}
 
     @project_api.get("/api/projects/{project_id}/screening-snapshot")
     def screening_snapshot(project_id: str):

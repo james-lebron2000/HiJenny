@@ -265,6 +265,20 @@ class ScreenedSet(BaseModel):
     items: list[ScreenedTrial] = Field(min_length=1)
 
 
+class CandidateReviewSnapshot(BaseModel):
+    id: UUID
+    criteria: Criteria
+    created: datetime
+    items: list[ScreenedTrial]
+    pages: int | None = Field(default=None, ge=1)
+    total: int | None = Field(default=None, ge=0)
+    cursor: str = Field(default="", max_length=4000)
+    parent: UUID | None = None
+    recheckedFrom: UUID | None = None
+    registry_intervention: str | None = Field(default=None, max_length=200)
+    screening_origin: ScreeningOrigin | None = None
+
+
 class Opportunity(BaseModel):
     screened_set: ScreenedSet | None = None
     nomination: Nomination | None = None

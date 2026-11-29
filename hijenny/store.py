@@ -35,6 +35,7 @@ from hijenny.db import (
     Project,
     ProjectMember,
     ScreeningSnapshot,
+    CandidateReviewSet,
     Question,
     QuestionEvidence,
     ReviewEvent,
@@ -381,6 +382,25 @@ def save_screening_snapshot(session: Session, project_id: str, snapshot: dict) -
 def get_screening_snapshot(session: Session, project_id: str) -> dict | None:
     row = session.get(ScreeningSnapshot, project_id)
     return json.loads(row.payload_json) if row else None
+
+
+def list_candidate_sets(session, project_id):
+    stmt = select(CandidateReviewSet.snapshot_id, CandidateReviewSet.created, CandidateReviewSet.topic).where(
+        CandidateReviewSet.project_id == project_id).order_by(CandidateReviewSet.created.desc())
+    return [dict(row._mapping) for row in session.execute(stmt)]
+
+
+def get_candidate_set(session, project_id, snapshot_id):
+    row = session.get(CandidateReviewSet, (project_id, snapshot_id))
+    return json.loads(row.payload_json) if row else None
+
+
+def save_candidate_set(session, project_id, snapshot):
+    criteria = snapshot["criteria"]
+    topic = " · ".join(criteria.get(key, "") for key in ("condition", "intervention", "population_terms")
+                       if criteria.get(key))
+    session.add(CandidateReviewSet(project_id=project_id, snapshot_id=snapshot["id"], created=snapshot["created"],
+                                   topic=topic, payload_json=_dump(snapshot)))
 
 
 def list_projects(session: Session, org_id: str | None = None) -> list[dict]:

@@ -185,3 +185,31 @@ def test_nomination_questions_preserve_review_and_scope(tmp_path, monkeypatch):
     repeated = client.post(url, headers=headers).json()["questions"]
     assert [q["question_id"] for q in questions] == [q["question_id"] for q in repeated]
     assert repeated[0]["question"] == "Human revised question"
+
+
+def test_candidate_sets_share_before_nomination_with_project_scope_and_immutable_content(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    from hijenny import config
+    from hijenny.api.main import create_app
+
+    store.configure(tmp_path / "review-sets.db")
+    store.init_db()
+    with store.session_scope() as session:
+        project = store.create_project(session, "Strategy", org_id="ORG_A")["project_id"]
+    monkeypatch.setattr(config, "REQUIRE_PROJECT_ROLE", True)
+    monkeypatch.setattr(config, "REQUIRE_PROJECT_GRANTS", True)
+    client = TestClient(create_app())
+    editor = {"X-Org-Id": "ORG_A", "X-Project-Role": "editor", "X-Project-Ids": project}
+    reader = {**editor, "X-Project-Role": "reader"}
+    url = f"/api/projects/{project}/candidate-sets"
+    payload = dict(id=str(uuid4()), created="2026-11-30T01:00:00Z", criteria={"condition":"test"},
+                   pages=1, total=21, cursor="next", items=[{"id":"NCT00000001","title":"Study","phases":[],"interventions":[]}])
+    for _ in range(2):
+        assert client.post(url, json=payload, headers=editor).status_code == 200
+    assert client.post(url, json={**payload,"cursor":""}, headers=editor).status_code == 409
+    assert client.post(url, json=payload, headers=reader).status_code == 403
+    assert len(client.get(url, headers=reader).json()) == 1
+    detail = url+"/"+payload["id"]
+    assert client.get(detail, headers=reader).json() == payload
+    assert client.get(detail, headers={**reader, "X-Org-Id":"ORG_B"}).status_code == 404
+    assert client.get(detail, headers={**reader, "X-Project-Ids":"prj_other"}).status_code == 404

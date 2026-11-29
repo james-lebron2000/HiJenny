@@ -35,6 +35,16 @@ class ScreeningSnapshot(Base):
     payload_json: Mapped[str] = mapped_column(Text)
 
 
+class CandidateReviewSet(Base):
+    __tablename__ = "candidate_review_sets"
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.project_id", ondelete="CASCADE"), primary_key=True)
+    snapshot_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    created: Mapped[str] = mapped_column(String(40))
+    topic: Mapped[str] = mapped_column(Text)
+    payload_json: Mapped[str] = mapped_column(Text)
+
+
 class Asset(Base):
     __tablename__ = "assets"
 

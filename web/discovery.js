@@ -401,10 +401,12 @@ function renderDiscovery() {
   const history = () => Object.keys(localStorage).filter(k=>k.startsWith(prefix))
     .map(k=>JSON.parse(localStorage.getItem(k))).sort((a,b)=>b.created.localeCompare(a.created));
   const requested = hashParams().get('snapshot');
+  const sharedProject=hashParams().get('reviewProject');
   const trigger=hashParams().get('event');
   let startingOrigin=null;
   const snapshots = history();
-  let snapshot = requested ? snapshots.find(row => row.id === requested) : trigger ? null : snapshots[0];
+  let sharedOriginal=null;
+  let snapshot = sharedProject ? null : requested ? snapshots.find(row => row.id === requested) : trigger ? null : snapshots[0];
   setView(`<section class="research-home" id="opportunities"><h1>筛选候选资产与潜在伙伴</h1>
     <details class="card"><summary>从一句话拟定检索条件</summary>
       <label>想寻找怎样的资产？<textarea id="screen-intent" maxlength="2000" placeholder="例如：想找奥希替尼治疗后伴脑转移的 EGFR 突变非小细胞肺癌资产，了解中国权益。"></textarea></label>
@@ -423,6 +425,9 @@ function renderDiscovery() {
     <label>主要申办方（可选）<input name="sponsor" maxlength="200" placeholder="英文机构名"></label>
     <small>筛选词将发送至 ClinicalTrials.gov。登记申办方与候选干预的交易权属需分别核实。</small>
     <button class="btn primary" type="submit">筛选并保存快照</button></form>
+    <details class="card"><summary>项目成员共享的候选集</summary>
+      <label>选择复核项目<select id="review-project"><option value="">请选择</option>${state.projects.map(p=>option(p.project_id,sharedProject,p.name)).join('')}</select></label>
+      <div id="review-sets" aria-live="polite"></div></details>
     <label>已保存的候选集<select id="screen-history"></select></label>
     <p id="screen-status" role="status"></p><div id="screen-results"></div></section>`);
   const root=$('#opportunities'), form=$('#screen-form',root), select=$('#screen-history',root);
@@ -476,6 +481,21 @@ function renderDiscovery() {
       form.elements.condition.focus();
     };
   }
+  const reviewProject=$('#review-project',root), sharedList=$('#review-sets',root);
+  const setsUrl=project=>'/api/projects/'+encodeURIComponent(project)+'/candidate-sets';
+  const sharedLink=(project,id)=>'#/discovery?'+new URLSearchParams({reviewProject:project,snapshot:id});
+  async function refreshSets() {
+    const project=reviewProject.value;
+    sharedList.replaceChildren();
+    if (!project) return;
+    try {
+      const sets=await api(setsUrl(project));
+      if (reviewProject.value!==project) return;
+      sharedList.innerHTML=sets.length ? sets.map(s=>`<p><a href="${esc(sharedLink(project,s.snapshot_id))}">${esc(s.topic)} · ${esc(fmtDate(s.created))}</a></p>`).join('') : '项目暂无共享候选集。';
+    } catch (error) {if (reviewProject.value===project) sharedList.textContent=error.message;}
+  }
+  reviewProject.onchange=refreshSets;
+  if (sharedProject) refreshSets();
   let busy=false;
   function lock(value) {
     busy=value;
@@ -491,13 +511,15 @@ function renderDiscovery() {
     form.elements.results.value='';
     for (const [key,value] of Object.entries(snapshot.criteria)) form.elements[key].value=value;
     const parent = snapshot.parent && history().find(row=>row.id===snapshot.parent);
-    const baseline = snapshot.recheckedFrom && history().find(row => row.id === snapshot.recheckedFrom);
+    const baseline = snapshot.recheckedFrom && (history().find(row => row.id === snapshot.recheckedFrom) ||
+      (sharedOriginal?.id===snapshot.recheckedFrom ? sharedOriginal : null));
     const changes = baseline ? opportunityChanges(baseline, snapshot) : [];
     results.innerHTML=`<h2>${esc(opportunityTopic(snapshot.criteria))} · 候选试验</h2>
       <p>筛选时数据库命中 ${esc(snapshot.total)} 条；本快照保存 ${snapshot.items.length} 条。检索时间 ${esc(fmtDate(snapshot.created))}。</p>
       ${screeningOriginHtml(snapshot.screening_origin)}
       ${registrySearchTerm(snapshot.criteria.intervention,snapshot.registry_intervention)}
       ${parent?`<p><a href="#/discovery?snapshot=${encodeURIComponent(parent.id)}">打开上一版候选快照</a></p>`:''}
+      ${state.projects.length && state.projectPermissions?.edit!==false ? '<button type="button" class="btn" id="share-set">将本版共享到所选项目</button>' : ''}
       <button type="button" class="btn" id="screen-export">下载候选集报告</button>
       <button type="button" class="btn" id="screen-recheck">按原条件重新检索并比较</button>
       ${baseline ? `<section class="card"><h3>与上次候选集比较</h3><p>上次检索 ${esc(fmtDate(baseline.created))}，取回 ${baseline.items.length} 条；本次取回 ${snapshot.items.length} 条。按试验编号匹配。排序和检索范围会影响出现的记录，“本次未见”不能证明登记撤回。</p>
@@ -530,6 +552,23 @@ function renderDiscovery() {
     for (const panel of results.querySelectorAll('[data-eligibility]')) bindEligibility(panel,panel.dataset.eligibility);
     bindTrialResultButtons(results);
     bindDrugDisclosures(results);
+    const share=$('#share-set',root);
+    if (share) share.onclick=async()=>{
+      const project=reviewProject.value;
+      if (!project) {
+        reviewProject.closest('details').open=true;reviewProject.focus();
+        status.textContent='请先选择有权查看本次筛选条件的项目。';return;
+      }
+      const selected=snapshot;
+      share.disabled=true;
+      try {
+        await api(setsUrl(project),jsonOptions('POST',selected));
+        if (!root.isConnected || snapshot!==selected) return;
+        status.innerHTML=`已共享。<a href="${esc(sharedLink(project,selected.id))}">打开项目候选集</a>`;
+        await refreshSets();
+      } catch (error) {status.textContent=error.message;}
+      finally {share.disabled=false;}
+    };
     $('#screen-export',root).onclick=()=>downloadOpportunityReport(snapshot,baseline,changes);
     $('#screen-recheck',root).onclick=()=>retrieve(snapshot, true);
     const more=$('#screen-next',root);
@@ -658,5 +697,12 @@ function renderDiscovery() {
     }).catch(err=>{if (root.isConnected) status.textContent=err.message;})
       .finally(()=>{if (root.isConnected) lock(false);});
   }
-  if (requested && !snapshot) status.textContent='当前浏览器找不到此候选集快照。';
+  if (sharedProject && requested) {
+    lock(true);status.textContent='正在读取项目候选集…';
+    api(setsUrl(sharedProject)+'/'+encodeURIComponent(requested)).then(data=>{
+      if (!root.isConnected) return;
+      sharedOriginal=data;snapshot=data;paint();status.textContent='已打开项目共享版本。';
+    }).catch(error=>{if (root.isConnected) status.textContent=error.message;})
+      .finally(()=>{if (root.isConnected) lock(false);});
+  } else if (requested && !snapshot) status.textContent='当前浏览器找不到此候选集快照。';
 }
