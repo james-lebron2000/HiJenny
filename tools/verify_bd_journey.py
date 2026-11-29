@@ -411,6 +411,14 @@ def replay(url, browser):
     result.locator("button[type=submit]").click()
     expect(clinical.locator("[data-result-list]")).to_contain_text("待独立复核")
 
+    followup = clinical.locator("[data-comparison-question]")
+    followup.click()
+    link = clinical.locator("[data-comparison-question] + p a")
+    expect(link).to_contain_text("Synthetic clinical_endpoint")
+    question_url = link.get_attribute("href")
+    with clinical.expect_response(lambda response: response.url.endswith("/comparison-question")):
+        followup.click()
+    expect(link).to_have_attribute("href", question_url)
     bd.goto(project_url)
     bd.locator("#validation-plan summary").first.click()
     bd.get_by_text("版本 1 · Clinical lead", exact=False).click()

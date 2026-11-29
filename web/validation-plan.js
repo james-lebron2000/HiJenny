@@ -69,7 +69,8 @@ function validationResultHtml(event,data) {
     ${comparisonReviewLines(r.clinical_comparison).map(line=>`<dd>${esc(line)}</dd>`).join('')}
     ${actualSpendLines(r).map(line=>`<dd>${esc(line)}</dd>`).join('')}
     ${sourceVersionLinks(event,data.documents)}
-    <dt>冻结方案预定的行动</dt><dd>${esc(r.planned_action)}</dd></dl><div data-review-list>${reviews.map(resultReviewLine).join('')}</div>${form}</article>`;
+    <dt>冻结方案预定的行动</dt><dd>${esc(r.planned_action)}</dd></dl><div data-review-list>${reviews.map(resultReviewLine).join('')}</div>${data.can_edit && ['different','uncertain'].includes(r.clinical_comparison?.alignment)?
+      `<button type="button" class="btn" data-comparison-question="${esc(event.event_id)}">根据本次差异准备卖方问题</button><p role="status"></p>`:''}${form}</article>`;
 }
 
 function cashEditor(label, value={}, actual=false) {
@@ -305,6 +306,18 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
     for (let node=dest;node && node!==section;node=node.parentElement) if (node.tagName==='DETAILS') node.open=true;
     dest?.scrollIntoView({block:'start'});
   };
+  host.addEventListener('click',async event=>{
+    const button=event.target.closest('[data-comparison-question]');
+    if (!button) return;
+    button.disabled=true;
+    const status=button.nextElementSibling;
+    try {
+      const project=encodeURIComponent(projectId);
+      const question=await api('/api/projects/'+project+'/validation-results/'+encodeURIComponent(button.dataset.comparisonQuestion)+'/comparison-question',jsonOptions('POST',{}));
+      status.innerHTML=`<a href="#/followup?project=${project}&question=${encodeURIComponent(question.question_id)}">${esc(question.question)}</a>`;
+    } catch (error) {status.textContent=error.message;}
+    finally {button.disabled=false;}
+  });
   host.addEventListener('submit',async event=>{
     const form=event.target.closest('form[data-review-result]');
     if (!form) return;

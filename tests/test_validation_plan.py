@@ -76,6 +76,10 @@ def test_freeze_retry_revision_scope_and_history(tmp_path, monkeypatch):
     assert client.post(receipt_url, json=entry, headers=headers).json()["event_id"] == event["event_id"]
     assert event["actor"] == "editor1" and event["entity_id"] == original_id
     assert event["after"]["planned_action"] == fields["inconclusive"] and event["after"]["plan_version"] == 1
+    question_url = f"/api/projects/{project['project_id']}/validation-results/{event['event_id']}/comparison-question"
+    assert client.post(question_url, headers=headers).status_code == 409
+    assert client.post(question_url, headers=reader).status_code == 403
+    assert client.post(question_url.replace(project["project_id"], foreign), headers=headers).status_code == 404
     assert client.post(receipt_url, json=dict(entry, outcome="favorable"), headers=headers).status_code == 409
     assert client.post(receipt_url, json=entry, headers=reader).status_code == 403
     assert client.post(receipt_url, json=entry, headers={**headers, "X-Org-Id": "ORG_B"}).status_code == 404

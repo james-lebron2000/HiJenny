@@ -40,7 +40,7 @@ from hijenny.api.discovery import CandidateReviewSnapshot, ComparisonRequest, No
 from hijenny.api.org_scope import PrivateProjectCachePolicy, check_project_role, gateway_user, project_grants, request_org, require_project, review_actor
 from hijenny.parse_coverage import pdf_review_ranges
 from hijenny import diligence
-from hijenny.schemas import Owner, utcnow
+from hijenny.schemas import Owner, Priority, QuestionDraft, utcnow
 
 _OCR_SLOTS = BoundedSemaphore(2)
 
@@ -1408,6 +1408,37 @@ def create_app() -> FastAPI:
                 fields["source_document"] = {key: doc[key] for key in ("document_id", "filename", "version", "sha256")}
             return store.log_review_event(session, project_id, "validation_result", plan_id, actor,
                                           "record_result", after=fields)
+
+    @project_api.post("/api/projects/{project_id}/validation-results/{result_id}/comparison-question")
+    def prepare_comparison_question(project_id: str, result_id: str):
+        with store.session_scope() as session:
+            session.execute(text("BEGIN IMMEDIATE"))
+            _project_or_404(session, project_id)
+            results = store.list_review_events(session, project_id, entity_type="validation_result", event_id=result_id)
+            if not results:
+                raise HTTPException(404, "未找到本项目的结果回执。")
+            result = results[0]
+            review = result["after"].get("clinical_comparison") or {}
+            if review.get("alignment") not in {"different", "uncertain"}:
+                raise HTTPException(409, "该回执没有登记临床比较差异或待核项。")
+            key = f"clinical_comparison:{result_id}"
+            for question in store.list_questions(session, project_id):
+                if question["dedup_key"] == key:
+                    return question
+            plans = store.list_review_events(session, project_id, entity_type="validation_plan", event_id=result["entity_id"])
+            assessment = plans[0]["after"]["clinical_assessment"]
+            request = ("请对照实际报告，列明主要比较的差异、原因和对结果解释的影响。"
+                       if review["alignment"] == "different" else "请补充可核对主要比较的原文及定义，并列明仍无法核实的项目。")
+            draft = QuestionDraft(
+                dedup_key=key, source="clinical_comparison", category="临床比较复核", priority=Priority.HIGH,
+                owner=Owner.CLINICAL,
+                question=f"就{assessment['population']}中{assessment['treatment']}相对{assessment['comparator']}的"
+                         f"{assessment['timepoint']}观察结果（{assessment['endpoint']}），{request}",
+                rationale=f"冻结方案 v{result['after']['plan_version']}，结果回执 {result_id}。",
+                required_documents=["主要比较对应的方案、统计分析计划及报告表格位置和版本",
+                                    "各组分析分母、观察窗、终点定义及偏差说明；无法提供时请说明原因"],
+            )
+            return store.save_questions(session, project_id, [draft])["questions"][0]
 
     @project_api.post("/api/projects/{project_id}/validation-results/{result_id}/reviews")
     def review_validation_result(request: Request, project_id: str, result_id: str, payload: ValidationReview):
