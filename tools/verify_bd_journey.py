@@ -58,6 +58,12 @@ def replay(url, browser):
         "items": [record, {**record, "id": "NCT00000003", "title": "Synthetic discontinued study",
                            "has_results": False, "status": "TERMINATED", "why_stopped": "Funding ended"}], "retrieved": "2026-11-30T00:00:00Z", "total": 21, "cursor": "next-page"}))
     bd.goto(url + "/#/home")
+    bd.locator("[data-case-review] summary").click()
+    expect(bd.locator("[data-case-review] table")).to_contain_text("−1.33, 0.97")
+    bd.locator("[data-case-rights]").select_option("2")
+    expect(bd.locator("[data-case-action]")).to_contain_text("同意条款")
+    bd.locator("[data-case-rights]").select_option("1")
+    expect(bd.locator("[data-case-action]")).to_contain_text("临床复核")
     buyer_description = "考虑溃疡性结肠炎或克罗恩病，希望取得中国权益"
     bd.locator("#home-buyer-intent textarea").fill(buyer_description)
     bd.locator("#home-buyer-intent button").click()

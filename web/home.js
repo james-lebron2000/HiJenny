@@ -240,6 +240,17 @@ async function renderHome() {
     en:['Public case · evaluating NX-13 for China','Both 90% confidence intervals for the phase 2 primary endpoint comparisons with placebo included zero. An exclusive regional licence was previously disclosed. The buyer needs to review clinical benefit and establish who can grant rights today.','Review trial results','Trace the China licence disclosures','Start a screen from this trial'],
     ja:['公開事例 · NX-13 の中国導入評価','第II相試験の主要評価項目では、両用量群とプラセボ群との差の90%信頼区間がゼロを含みました。中国での独占ライセンスの開示があり、価格提示には臨床的利益と現在の契約権限の確認が必要です。','登録結果を確認','中国の権利開示を確認','この試験から候補を検索']
   }[lang];
+  const caseReview={
+    zh:{summary:'看一次报价前的决策推演',endpoint:'第 12 周改良 Mayo 评分变化，剂量组相对安慰剂的最小二乘均值差（双侧 90% 置信区间）',dose:'诱导剂量',n:'剂量组 / 安慰剂人数',effect:'差值（90% 区间）',
+      scope:'案例建议先查明中国地区的签约权限，再决定是否投入临床数据复核。2021 年协议涉及两个资产和多个市场，披露的交易金额不能直接用作 NX-13 中国权益报价。',filing:'查看 2021 年许可披露',choice:'假设收到哪种权属材料？',
+      options:['仅有历史披露','现行协议及修订确认对方有权授予目标权益','现行协议显示需要第三方同意'],actions:['暂缓报价。索取现行协议、历次修订及有权方书面确认。','进入临床复核。索取预设目标人群、统计计划和可独立复算的数据，再决定是否谈价格。','先核对同意条款、主体和取得同意的条件，再决定调整权益范围或终止谈判。'],hypothesis:'以下为案例推演，选择只影响本页展示。'},
+    en:{summary:'Explore the decision before an offer',endpoint:'Week 12 change in modified Mayo score, least-squares mean difference versus placebo (two-sided 90% confidence interval)',dose:'Induction dose',n:'Dose / placebo participants',effect:'Difference (90% CI)',
+      scope:'The case proposes establishing who can grant rights in China before funding clinical data review. The 2021 licence covered two assets and multiple markets. Its deal value cannot directly price NX-13 rights in China.',filing:'Read the 2021 licence disclosure',choice:'Which rights evidence is available in this scenario?',
+      options:['Historical disclosure only','Current agreements confirm authority to grant the target rights','Current agreements require third-party consent'],actions:['Defer an offer. Request the current agreement, amendments and written confirmation of authority.','Proceed to clinical review. Request the prespecified population, analysis plan and data for independent analysis before discussing price.','Verify whose consent is required and under what terms, then reassess scope or end discussions.'],hypothesis:'Illustrative scenarios. Your selection applies only to this page.'},
+    ja:{summary:'価格提示前の判断を試す',endpoint:'12週時の改変Mayoスコア変化量。プラセボに対する最小二乗平均差（両側90%信頼区間）',dose:'導入用量',n:'用量群 / プラセボ群の人数',effect:'差（90%信頼区間）',
+      scope:'本事例では臨床データの精査に先立ち、中国で権利を付与できる主体を確認します。2021年の契約は複数地域と2資産を対象としており、その金額をNX-13の中国権利の価格に直接適用できません。',filing:'2021年のライセンス開示',choice:'どの権利資料が得られたと仮定しますか。',
+      options:['過去の開示のみ','現行契約と変更契約で相手の許諾権限を確認','現行契約で第三者の同意が必要'],actions:['価格提示を保留し、現行契約、変更契約、権限の書面確認を求めます。','対象集団の事前規定、解析計画、独立に再解析できるデータを精査し、価格交渉への移行を判断します。','同意権者と条件を確認し、権利範囲の変更または交渉終了を検討します。'],hypothesis:'事例のシミュレーションです。選択はこの画面だけに反映されます。'}
+  }[lang];
   const intentCopy={
     zh:['描述团队想引进的资产','例如：寻找溃疡性结肠炎或克罗恩病资产，已有初步人体数据，希望取得中国开发权益。','拟定候选检索条件'],
     en:['Describe the asset your team is seeking','For example: a treatment for ulcerative colitis or Crohn’s disease with early human data and development rights in China.','Prepare a candidate search'],
@@ -251,19 +262,27 @@ async function renderHome() {
       `<a href="#/home?${esc(new URLSearchParams({lang:code,...navigation}).toString())}" lang="${code}" ${lang===code?'aria-current="page"':''}>${name}</a>`).join(' · ')}</nav></header>
     <form class="card" id="home-buyer-intent"><label>${intentCopy[0]}<textarea name="description" rows="2" maxlength="2000" required placeholder="${intentCopy[1]}"></textarea></label>
       <button type="submit" class="btn primary">${intentCopy[2]}</button></form>
+    <section class="card" data-bd-case><h2>${caseText[0]}</h2><p>${caseText[1]}</p>
+      <a href="#/public-events?event=${caseResult}">${caseText[2]}</a> ·
+      <a href="#/public-events?asset=NX-13&amp;region=%E4%B8%AD%E5%9B%BD&amp;source=SEC&amp;kind=reviewed&amp;exact_asset=true">${caseText[3]}</a> ·
+      <a href="#/discovery?event=${caseResult}">${caseText[4]}</a>
+      <details data-case-review><summary>${caseReview.summary}</summary>
+        <table><caption>${caseReview.endpoint}</caption><thead><tr><th>${caseReview.dose}</th><th>${caseReview.n}</th><th>${caseReview.effect}</th></tr></thead>
+        <tbody><tr><td>250 mg</td><td>33 / 15</td><td>−0.18 (−1.33, 0.97)</td></tr><tr><td>750 mg</td><td>33 / 15</td><td>0.12 (−1.03, 1.28)</td></tr></tbody></table>
+        <p>${caseReview.scope} <a href="https://www.sec.gov/Archives/edgar/data/1785345/000119312521162949/d183753d8k.htm" target="_blank" rel="noopener noreferrer">${caseReview.filing}</a></p>
+        <p>${caseReview.hypothesis}</p><label>${caseReview.choice}<select data-case-rights>${caseReview.options.map((v,i)=>`<option value="${i}">${v}</option>`).join('')}</select></label>
+        <p data-case-action aria-live="polite">${caseReview.actions[0]}</p></details></section>
     <section class="card home-evidence"><h2>${evidence.heading}</h2>
     <form id="home-asset-search"><label>${evidence.label}<input name="asset" type="search" required maxlength="400" value="${esc(asset)}"></label>
     <label>${evidence.cutoff}<input name="as_of" type="date" value="${esc(cutoff || '')}"></label><button class="btn primary">${evidence.search}</button></form>
     <p>${exampleLinks}</p>
     ${scoped ? `<p><strong>${scopeLabels[task]} · ${scopes[task].source}</strong> · <a href="#/home?${esc(new URLSearchParams({lang,...filters}).toString())}">${{zh:'查看该名称的全部动态',en:'All updates for this name',ja:'この名称の更新をすべて表示'}[lang]}</a></p><div id="home-asset-updates" aria-live="polite"></div>` : ''}
     <div id="home-evidence-results" aria-live="polite"></div>${scoped ? '' : '<div id="home-asset-updates" aria-live="polite"></div>'}</section>
-    <section class="card" data-bd-case><h2>${caseText[0]}</h2><p>${caseText[1]}</p>
-      <a href="#/public-events?event=${caseResult}">${caseText[2]}</a> ·
-      <a href="#/public-events?asset=NX-13&amp;region=%E4%B8%AD%E5%9B%BD&amp;source=SEC&amp;kind=reviewed&amp;exact_asset=true">${caseText[3]}</a> ·
-      <a href="#/discovery?event=${caseResult}">${caseText[4]}</a></section>
     <div class="task-groups">${copy.groups.map(([role,first,second],i)=>`<section class="card"><h2>${role}</h2>
       <a href="#/${homeRoutes[i][0]}">${first}</a><a href="#/${homeRoutes[i][1]}">${second}</a></section>`).join('')}</div>
     <a class="btn" href="#/pilot?lang=${lang}">${copy.sample}</a></section>`);
+  const scenario=$('[data-case-rights]');
+  scenario.onchange=()=>{$('[data-case-action]').textContent=caseReview.actions[scenario.selectedIndex];};
   $('#home-buyer-intent').onsubmit=event=>{
     event.preventDefault();
     const input=event.currentTarget.elements.description;
