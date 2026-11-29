@@ -291,3 +291,24 @@ def test_candidate_sets_share_before_nomination_with_project_scope_and_immutable
     assert client.post(check, headers=editor).json() == completed
     assert sorted(calls) == ["pubmed", "pubmed", "results", "trials"]
     assert client.get(check, headers={**reader, "X-Org-Id": "ORG_B"}).status_code == 404
+
+
+def test_comparison_questions_bind_verbatim_excerpts_to_distinct_trials(monkeypatch):
+    from fastapi import HTTPException
+    from hijenny.api import discovery
+    import pytest
+
+    req = discovery.ComparisonRequest(candidates=[
+        {"nct": "NCT00000001", "excerpts": ["Week 12"]},
+        {"nct": "NCT00000002", "excerpts": ["Stopped early"]}])
+    rows = [{"nct": c.nct, "quote": c.excerpts[0], "question": "如何核查？"} for c in req.candidates]
+    async def model(prompt, content, schema, failure):
+        assert "Stopped early" in content
+        return schema(questions=rows)
+    monkeypatch.setattr(discovery.config, "llm_available", lambda: True)
+    monkeypatch.setattr(discovery, "model_json", model)
+    assert len(asyncio.run(discovery.comparison_questions(req))["questions"]) == 2
+    rows[1]["quote"] = "Week 12"
+    with pytest.raises(HTTPException) as exc:
+        asyncio.run(discovery.comparison_questions(req))
+    assert exc.value.status_code == 502

@@ -193,7 +193,7 @@ function sharedComparisonPicker(rows) {
     <button type="button">比较项目证据</button><div aria-live="polite"></div></details>`;
 }
 
-function bindSharedComparison(panel,snapshot,project) {
+function bindSharedComparison(panel,snapshot,project,modelSettings) {
   if (!panel) return;
   const [left,right]=panel.querySelectorAll('select');
   right.selectedIndex=1;
@@ -219,6 +219,41 @@ function bindSharedComparison(panel,snapshot,project) {
     body.innerHTML=`<div class="comparison-scroll"><table><thead><tr><th>评审项</th>${header}</tr></thead><tbody>`+
       rows.map(([key,label])=>`<tr><th>${label}</th>${drafts.map(d=>'<td>'+esc(d?d[key]:'项目回执读取失败，请重试')+'</td>').join('')}</tr>`).join('')+
       '</tbody></table></div>'+indices.map((idx,i)=>drafts[i]?`<button type="button" data-compare-adopt="${i}">将 ${esc(snapshot.items[idx].id)} 对照结果填入提名空白项</button>`:'').join('');
+    modelSettings.then(settings=>{
+      if (!settings?.available || !body.isConnected || version!==generation || drafts.some(d=>!d)) return;
+      body.insertAdjacentHTML('beforeend',`<button type="button" data-model-compare>将两项登记的公开摘录发送至 ${esc(settings.model)}，拟定优先核查问题</button><div data-model-review aria-live="polite"></div>`);
+      const ask=body.querySelector('[data-model-compare]'),output=body.querySelector('[data-model-review]');
+      ask.onclick=async()=>{
+        ask.disabled=true;output.textContent='正在根据公开摘录拟定问题…';
+        try {
+          const candidates=indices.map((idx,i)=>{
+            const row=snapshot.items[idx],receipts=reads[i].value;
+            const outcomes=receipts.results?.value.registered_primary || [];
+            const excerpts=[row.title,row.status,row.why_stopped,...(row.conditions || []),...(row.interventions || []).slice(0,3),
+              ...outcomes.slice(0,4).map(o=>[o.measure,o.timeFrame].filter(Boolean).join(' · ')),
+              ...(receipts.pubmed?.value.items || []).slice(0,3).map(p=>'PMID '+p.id+' · '+p.title)];
+            return {nct:row.id,excerpts:excerpts.filter(Boolean).slice(0,16).map(t=>t.slice(0,1000))};
+          });
+          const answer=await api('/api/discovery/comparison-questions',jsonOptions('POST',{candidates}));
+          if (version!==generation || !output.isConnected) return;
+          output.innerHTML=answer.questions.map(q=>`<section><strong>${esc(q.nct)} · 模型建议核查</strong>
+            <p>${esc(q.question)}</p><p>所引公开摘录 · ${esc(q.quote)}</p>
+            <button type="button" data-question-id="${esc(q.nct)}">引用到本候选的待核问题</button><p role="status"></p></section>`).join('');
+          for (const cite of output.querySelectorAll('[data-question-id]')) cite.onclick=()=>{
+            const q=answer.questions.find(item=>item.nct===cite.dataset.questionId);
+            const idx=indices.find(index=>snapshot.items[index].id===q.nct);
+            const form=panel.parentElement.querySelector(`form[data-candidate="${idx}"]`);
+            const field=form.elements.decision_evidence;
+            const line=[q.nct,answer.model+' 建议核查',q.question,'所引公开摘录',q.quote].join(' · ');
+            const value=[field.value,line].filter(Boolean).join('\n');
+            if (value.length>field.maxLength) {cite.nextElementSibling.textContent='待核问题空间不足，请整理已有文字。';return;}
+            if (!field.value.includes(line)) field.value=value;
+            cite.disabled=true;form.closest('details').open=true;
+          };
+        } catch(error) {output.textContent=error.message;}
+        finally {ask.disabled=false;}
+      };
+    });
     for (const adopt of body.querySelectorAll('[data-compare-adopt]')) adopt.onclick=()=>{
       const i=Number(adopt.dataset.compareAdopt);
       const form=panel.parentElement.querySelector(`form[data-candidate="${indices[i]}"]`);
@@ -953,12 +988,13 @@ function renderDiscovery() {
   const intent=$('#screen-intent',root);
   const modelButton=$('#model-terms',root);
   let suggestionVersion=0;
-  api('/api/llm-status').then(settings=>{
+  const modelSettings=api('/api/llm-status').then(settings=>{
     if (root.isConnected && settings.available) {
       modelButton.textContent='发送描述至 '+settings.model+' 拟定检索词';
       modelButton.hidden=false;
     }
-  }).catch(()=>{});
+    return settings;
+  }).catch(()=>null);
   modelButton.onclick=async()=>{
     const description=intent.value.trim();
     if (!description) {suggestions.textContent='请填写资产描述。';return;}
@@ -1094,7 +1130,7 @@ function renderDiscovery() {
       bindRightsLookup(candidate);
     }
     for (const button of results.querySelectorAll('[data-check-trial]')) bindTrialCheck(button,snapshot.id,sharedProject);
-    bindSharedComparison(results.querySelector('[data-shared-compare]'),snapshot,sharedProject);
+    bindSharedComparison(results.querySelector('[data-shared-compare]'),snapshot,sharedProject,modelSettings);
     for (const panel of results.querySelectorAll('[data-shared-check]')) bindSharedTrialCheck(panel,sharedProject,snapshot.id);
     for (const panel of results.querySelectorAll('[data-trial-papers]')) bindTrialPublications(panel);
     for (const panel of results.querySelectorAll('[data-eligibility]')) bindEligibility(panel,panel.dataset.eligibility);

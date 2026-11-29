@@ -80,6 +80,7 @@ def replay(url, browser):
     bd.locator("#share-set").click()
     shared = bd.get_by_text("打开项目候选集", exact=True)
     expect(shared).to_be_visible()
+    clinical.route("**/api/llm-status", lambda route: route.fulfill(json={"available": True, "model": "Synthetic gateway"}))
     clinical.goto(url + "/" + shared.get_attribute("href"))
     expect(clinical.locator("#screen-status")).to_contain_text("已打开项目共享版本")
     expect(clinical.locator("#screen-next")).to_be_visible()
@@ -108,6 +109,16 @@ def replay(url, browser):
     compare.get_by_role("button", name="比较项目证据").click()
     expect(compare.locator("tbody tr").first.locator("td").first).to_contain_text("Synthetic archived status")
     expect(compare.locator("tbody tr").nth(1).locator("td").nth(1)).to_contain_text("Funding ended")
+    def model_questions(route):
+        candidates = route.request.post_data_json["candidates"]
+        assert buyer_rights not in str(candidates) and "Synthetic counterargument" not in str(candidates)
+        route.fulfill(json={"model": "Synthetic gateway", "questions": [
+            {"nct": c["nct"], "quote": c["excerpts"][0], "question": "Which source would resolve this?"}
+            for c in candidates]})
+    clinical.route("**/api/discovery/comparison-questions", model_questions)
+    compare.locator("[data-model-compare]").click()
+    compare.locator('[data-question-id="NCT00000001"]').click()
+    assert "Synthetic gateway 建议核查" in nomination.locator("[name=decision_evidence]").input_value()
     compare.locator('[data-compare-adopt="1"]').click()
     assert "中断原因" in clinical.locator('form[data-candidate="1"] [name=decision_evidence]').input_value()
     expect(nomination.locator("[name=rationale]")).to_have_value(citation)
