@@ -66,6 +66,7 @@ function validationResultHtml(event,data) {
     <p>登记人 ${esc(event.actor)} · ${esc(fmtDate(event.ts))} · 资料截止 ${esc(r.data_cutoff)}</p>
     <dl>${resultFields.map(([key,label])=>`<dt>${label}</dt><dd>${esc(r[key])}</dd>`).join('')}
     ${r.source_document?`<dt>结果引用文件</dt><dd>${esc(validationDocumentCitation(r.source_document))}</dd>`:''}
+    ${comparisonReviewLines(r.clinical_comparison).map(line=>`<dd>${esc(line)}</dd>`).join('')}
     ${actualSpendLines(r).map(line=>`<dd>${esc(line)}</dd>`).join('')}
     ${sourceVersionLinks(event,data.documents)}
     <dt>冻结方案预定的行动</dt><dd>${esc(r.planned_action)}</dd></dl><div data-review-list>${reviews.map(resultReviewLine).join('')}</div>${form}</article>`;
@@ -128,6 +129,21 @@ function actualSpendLines(r) {
     r.cash_variance===undefined?'缺少同币种冻结预算，差额未计算。':`实际减冻结预算：${r.cash_variance} ${spend.currency}`];
 }
 
+const comparisonAlignment={matched:'符合预定比较',different:'与预定比较有差异',uncertain:'资料不足以核对'};
+
+function comparisonReviewLines(review) {
+  return review?['实际结果与预定比较：'+comparisonAlignment[review.alignment],'比较判断依据：'+review.basis]:[];
+}
+
+function comparisonReviewEditor(assessment) {
+  if (!assessment) return '';
+  return `<fieldset><legend>核对本版冻结的临床比较</legend>
+    ${clinicalAssessmentLines(assessment).map(line=>`<p>${esc(line)}</p>`).join('')}
+    <label>实际报告的人群、治疗、对照、终点及时间窗是否符合预定比较？<select name="comparison_alignment" required>
+      <option value="">请选择</option>${Object.entries(comparisonAlignment).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label>
+    <label>引述结果原文位置，说明一致之处、差异或缺失项<textarea required maxlength="3000" name="comparison_basis"></textarea></label></fieldset>`;
+}
+
 function resultEntry(plan,data) {
   const rows=data.results.filter(e=>e.entity_id===plan.event_id);
   return `<section><h4>本版验证结果</h4><div data-result-list>${rows.map(r=>validationResultHtml(r,data)).join('')}</div>`+
@@ -136,6 +152,7 @@ function resultEntry(plan,data) {
     ${data.documents?.length ? `<label>关联项目文件版本（可选）<select name="document_id"><option value="">仅使用下方原始资料位置</option>
       ${data.documents.map(doc=>`<option value="${esc(doc.document_id)}">${esc(doc.filename)} · v${esc(doc.version)} · ${esc(doc.document_id)}${doc.is_latest?'':' · 历史版本'}</option>`).join('')}</select></label>` : ''}
     ${resultFields.map(([key,label])=>`<label>${label}<textarea name="${key}" maxlength="3000" required></textarea></label>`).join('')}
+    ${comparisonReviewEditor(plan.after.clinical_assessment)}
     ${cashEditor('实际支出',{currency:plan.after.cash_budget?.currency},true)}
     <label>登记人的初判<select name="outcome" required><option value="">请选择</option>${Object.entries(validationOutcomes).map(([key,label])=>`<option value="${key}">${label}</option>`).join('')}</select></label>
     <p data-planned-action></p><label>登记人<input required maxlength="120" name="actor" value="${esc(data.gateway_user || '')}" ${data.gateway_user?'readonly':''}></label>
@@ -366,8 +383,10 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
           const button=entry.querySelector('button');
           button.disabled=true;
           try {
+            const {comparison_alignment,comparison_basis,...receipt}=cashPayload(entry,'actual_spend');
+            if (comparison_alignment) receipt.clinical_comparison={alignment:comparison_alignment,basis:comparison_basis};
             const event=await api(url+'/'+encodeURIComponent(plan.event_id)+'/results',jsonOptions('POST',
-              {...cashPayload(entry,'actual_spend'),submission_id:submission}));
+              {...receipt,submission_id:submission}));
             entry.closest('section').querySelector('[data-result-list]').insertAdjacentHTML('afterbegin',validationResultHtml(event,data));
             data.results.unshift(event);
             displayProgress();

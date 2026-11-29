@@ -578,7 +578,13 @@ class ValidationPlan(BaseModel):
     inconclusive: PlanText
 
 
+class ClinicalComparisonReview(BaseModel):
+    alignment: Literal["matched", "different", "uncertain"]
+    basis: PlanText
+
+
 class ValidationResult(BaseModel):
+    clinical_comparison: ClinicalComparisonReview | None = None
     actual_spend: ValidationSpend | None = None
     document_id: str = Field(default="", max_length=120)
     submission_id: UUID
@@ -1380,6 +1386,8 @@ def create_app() -> FastAPI:
             plan = next((p for p in plans if p["event_id"] == plan_id), None)
             if plan is None:
                 raise HTTPException(404, "未找到本项目的冻结方案。")
+            if payload.clinical_comparison and not plan["after"].get("clinical_assessment"):
+                raise HTTPException(422, "本版方案未冻结临床主要比较。")
             budget = plan["after"].get("cash_budget")
             if payload.actual_spend and budget and payload.actual_spend.currency == budget["currency"]:
                 difference = payload.actual_spend.amount - Decimal(budget["amount"])

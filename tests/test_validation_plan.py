@@ -57,6 +57,8 @@ def test_freeze_retry_revision_scope_and_history(tmp_path, monkeypatch):
                  observations="Synthetic result with missing scans", deviations="One missing scan",
                  source="Synthetic report p.3", permission_basis="Synthetic authorized fixture", outcome="inconclusive")
     receipt_url = f"{url}/{original_id}/results"
+    comparison = {"alignment": "different", "basis": "Report p.4 uses another analysis set"}
+    assert client.post(receipt_url, json=dict(entry, clinical_comparison=comparison), headers=headers).status_code == 422
     with store.session_scope() as session:
         foreign = store.create_project(session, "Other")["project_id"]
         foreign_doc, _ = store.create_document(session, foreign, "foreign.pdf", "b"*64)

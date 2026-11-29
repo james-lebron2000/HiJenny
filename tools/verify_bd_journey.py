@@ -403,6 +403,7 @@ def replay(url, browser):
     result.locator("[name=document_id]").select_option(index=1)
     result.locator("[name=cash_amount]").fill("1175.25")
     result.locator("[name=cash_reference]").fill("Synthetic invoice v1")
+    result.locator("[name=comparison_alignment]").select_option("different")
     fill_textareas(result)
     result.locator("[name=actor]").fill("Clinical lead")
     result.locator("[name=data_cutoff]").fill("2026-11-28")
@@ -477,7 +478,7 @@ def replay(url, browser):
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")
     assert "Schedule 3" not in report and "territorial consent required" not in report
-    for section in ("目标人群与分析集：Synthetic clinical_population", "预定门槛、方向及不确定性处理：Synthetic clinical_decision_rule", "联合开发条款状态：我方拟议", "费用分担与超支审批：Synthetic joint_cost_share", "条款依据、版本和位置：Synthetic joint_reference", "实际减冻结预算：-25.25 CNY", "费用凭据：Synthetic invoice v1", "冻结现金预算：1200.50 CNY", "验证后的候选排序：证据仍不足以排序", "排序判断依据：Synthetic priority_basis", "会改变优先级的证据：Synthetic reversal_condition", "暂缓候选的试验编号：NCT00000003", "Schedule 2", frozen_rationale, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
+    for section in ("实际结果与预定比较：与预定比较有差异", "目标人群与分析集：Synthetic clinical_population", "预定门槛、方向及不确定性处理：Synthetic clinical_decision_rule", "联合开发条款状态：我方拟议", "费用分担与超支审批：Synthetic joint_cost_share", "条款依据、版本和位置：Synthetic joint_reference", "实际减冻结预算：-25.25 CNY", "费用凭据：Synthetic invoice v1", "冻结现金预算：1200.50 CNY", "验证后的候选排序：证据仍不足以排序", "排序判断依据：Synthetic priority_basis", "会改变优先级的证据：Synthetic reversal_condition", "暂缓候选的试验编号：NCT00000003", "Schedule 2", frozen_rationale, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
                     "提名时的反对理由：Synthetic counterargument", "公开披露依据：2026-11-01", "冻结方案 v1", "结果引用文件："+fixture.name, "Synthetic missing denominator", "Synthetic signed_reference",
                     "验证对应里程碑：早期人体 · 剂量与人群选择", "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
         assert section in report, section

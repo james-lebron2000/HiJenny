@@ -39,6 +39,7 @@ function decisionReport(data, projectId, decision) {
     ...(plan.after.seller_reply ? ['引用卖方答复：'+sellerReplyCitation(plan.after.seller_reply)] : []),
     '', '验证结果',record(result),'资料截止：'+r.data_cutoff,...fields(resultFields,r),
     ...(r.source_document ? ['结果引用文件：'+validationDocumentCitation(r.source_document)] : []),
+    ...comparisonReviewLines(r.clinical_comparison),
     ...actualSpendLines(r),
     '结果初判：'+validationOutcomes[r.outcome],'预定行动：'+r.planned_action,
     '', '签决时引用的复核意见',
@@ -190,7 +191,7 @@ function bindDecisionEditor(host,data,projectId,onChange) {
     if (!canNominate && form.elements.action.value==='nominate') form.elements.action.value='';
     form.elements.action.onchange();
     form.querySelector('[data-decision-reviews]').innerHTML=result ?
-      `<p>观察结果 · ${esc(result.after.observations)}<br>原始凭据 · ${esc(result.after.source)}<br>初判 · ${validationOutcomes[result.after.outcome]}</p>`+selectedReviews().map(resultReviewLine).join('') : '';
+      `<p>观察结果 · ${esc(result.after.observations)}<br>原始凭据 · ${esc(result.after.source)}<br>初判 · ${validationOutcomes[result.after.outcome]}</p>${comparisonReviewLines(result.after.clinical_comparison).map(line=>`<p>${esc(line)}</p>`).join('')}`+selectedReviews().map(resultReviewLine).join('') : '';
   };
   form.onsubmit=async event=>{
     event.preventDefault();
