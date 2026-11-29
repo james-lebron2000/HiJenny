@@ -91,6 +91,28 @@ function opportunityChanges(before, after) {
   return changes;
 }
 
+function bindProjectScreening(button,projectId,selected) {
+  if (!button) return;
+  button.onclick=async()=>{
+    button.disabled=true;
+    const panel=button.nextElementSibling;
+    try {
+      const snapshot=await api('/api/projects/'+encodeURIComponent(projectId)+'/screening-snapshot');
+      if (!panel.isConnected) return;
+      panel.innerHTML=`<p>登记库命中 ${esc(snapshot.total ?? '未记录')} 条，本次保存 ${snapshot.items.length} 条 · ${esc(fmtDate(snapshot.created))}${snapshot.more_available?' · 尚有后续分页':''}</p>`+
+        '<ol>'+snapshot.items.map(row=>`<li>${row.id===selected?'<strong>提名来源</strong> · ':''}<a href="${esc(sourceLink(row))}" target="_blank" rel="noopener noreferrer">${esc(row.id)} · ${esc(row.title)}</a>
+          <p>${esc([row.sponsor,...row.phases,row.status,registryResultLabel(row.has_results)].filter(Boolean).join(' · '))}</p>
+          <p>登记干预 · ${esc(row.interventions.join(' / ') || '未披露')}</p></li>`).join('')+
+        '</ol><button class="btn sm" type="button">下载这批候选记录</button>';
+      panel.querySelector('button').onclick=()=>downloadOpportunityReport(snapshot,null,[]);
+      button.hidden=true;
+    } catch (error) {
+      panel.textContent='读取失败：'+error.message;
+      button.disabled=false;
+    }
+  };
+}
+
 function opportunityTopic(criteria) {
   return [criteria.condition, criteria.intervention].filter(Boolean).join(' · ');
 }
@@ -297,7 +319,9 @@ function renderDiscovery() {
         return;
       }
     }
-    const values={asset:formData.get('asset'),rationale:formData.get('rationale'),nomination};
+    const screened_set={created:snapshot.created,total:snapshot.total,pages:snapshot.pages,
+      more_available:Boolean(snapshot.cursor),items:snapshot.items};
+    const values={screened_set,asset:formData.get('asset'),rationale:formData.get('rationale'),nomination};
     lock(true);
     try {
       const res=await api('/api/discovery/projects',jsonOptions('POST',{...values,snapshot_id:snapshot.id,screening_origin:snapshot.screening_origin,

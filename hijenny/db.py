@@ -28,6 +28,13 @@ class Project(Base):
     updated_at: Mapped[str] = mapped_column(String(40), default="")
 
 
+class ScreeningSnapshot(Base):
+    __tablename__ = "screening_snapshots"
+
+    project_id: Mapped[str] = mapped_column(ForeignKey("projects.project_id", ondelete="CASCADE"), primary_key=True)
+    payload_json: Mapped[str] = mapped_column(Text)
+
+
 class Asset(Base):
     __tablename__ = "assets"
 

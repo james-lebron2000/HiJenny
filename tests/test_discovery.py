@@ -94,3 +94,35 @@ def test_nomination_records_evidence_and_requires_paired_rights_references(tmp_p
     for key in ("public_terms", "public_reference", "confirmed_terms", "confirmation_reference", "decision_evidence"):
         with pytest.raises(ValidationError):
             Nomination(**{**fields, key: " "})
+
+
+def test_shared_candidate_snapshot_is_immutable_and_scoped(tmp_path, monkeypatch):
+    import pytest
+    from fastapi.testclient import TestClient
+    from pydantic import ValidationError
+    from hijenny import config
+    from hijenny.api.main import create_app
+
+    store.configure(tmp_path / "snapshot.db")
+    store.init_db()
+    row = dict(id="NCT00000001", title="Selected", interventions=["A"], phases=[])
+    cohort = dict(created="2026-11-30T00:00:00Z", total=21, pages=1, more_available=True,
+                  items=[row, dict(row, id="NCT00000002", title="Other")])
+    payload = dict(snapshot_id=uuid4(), retrieved=cohort["created"], criteria=Criteria(condition="test"),
+                   nct=row["id"], trial_title=row["title"], asset="A", rationale="test")
+    for invalid in [[row, row], [cohort["items"][1]]]:
+        with pytest.raises(ValidationError):
+            Opportunity(**payload, screened_set={**cohort, "items": invalid})
+    seed = Opportunity(**payload, screened_set=cohort)
+    project_id = start_project(seed, "ORG_A")["project"]["project_id"]
+    assert not start_project(Opportunity(**payload, screened_set={**cohort, "items": [row]}), "ORG_A")["created"]
+    monkeypatch.setattr(config, "REQUIRE_ORG_HEADER", True)
+    monkeypatch.setattr(config, "REQUIRE_PROJECT_GRANTS", True)
+    client = TestClient(create_app())
+    url = f"/api/projects/{project_id}/screening-snapshot"
+    headers = {"X-Org-Id": "ORG_A", "X-Project-Ids": project_id}
+    result = client.get(url, headers=headers)
+    assert result.status_code == 200 and "no-store" in result.headers["cache-control"]
+    assert result.json()["items"] == cohort["items"] and result.json()["total"] == 21
+    assert client.get(url, headers={**headers, "X-Org-Id": "ORG_B"}).status_code == 404
+    assert client.get(url, headers={**headers, "X-Project-Ids": "prj_other"}).status_code == 404

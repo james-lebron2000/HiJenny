@@ -1162,6 +1162,15 @@ def create_app() -> FastAPI:
             "outputs": _outputs_info(project_id),
         }
 
+    @project_api.get("/api/projects/{project_id}/screening-snapshot")
+    def screening_snapshot(project_id: str):
+        with store.session_scope() as session:
+            _project_or_404(session, project_id)
+            snapshot = store.get_screening_snapshot(session, project_id)
+            if snapshot is None:
+                raise HTTPException(404, "此项目尚无共享候选快照。")
+            return snapshot
+
     @project_api.get("/api/projects/{project_id}/overview")
     def project_overview(project_id: str):
         """Aggregated asset-discovery + evaluation data for the interactive dashboard."""

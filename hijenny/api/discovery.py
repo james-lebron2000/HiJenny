@@ -145,7 +145,32 @@ class Nomination(BaseModel):
         return self
 
 
+class ScreenedTrial(BaseModel):
+    id: str = Field(pattern=r"^NCT[0-9]{8}$")
+    title: str
+    sponsor: str = ""
+    interventions: list[str]
+    phases: list[str]
+    conditions: list[str] | None = None
+    countries: list[str] | None = None
+    intervention_aliases: list[InterventionAliases] | None = None
+    status: str = ""
+    updated: str = ""
+    has_results: bool | None = None
+    results_posted: str = ""
+    retrieved: datetime | None = None
+
+
+class ScreenedSet(BaseModel):
+    created: datetime
+    total: int | None = Field(default=None, ge=0)
+    pages: int | None = Field(default=None, ge=1)
+    more_available: bool
+    items: list[ScreenedTrial] = Field(min_length=1)
+
+
 class Opportunity(BaseModel):
+    screened_set: ScreenedSet | None = None
     nomination: Nomination | None = None
     screening_origin: ScreeningOrigin | None = None
     registry_intervention: str | None = Field(default=None, max_length=200)
@@ -164,6 +189,14 @@ class Opportunity(BaseModel):
     rationale: str = Field(min_length=1, max_length=3000)
     phase: str = Field(default="", max_length=40)
 
+    @model_validator(mode="after")
+    def validate_selected_trial(self):
+        if self.screened_set:
+            ids = [row.id for row in self.screened_set.items]
+            if self.nct not in ids or len(set(ids)) != len(ids):
+                raise ValueError("候选快照必须含提名试验，且试验编号不可重复。")
+        return self
+
     @field_validator("asset", "rationale")
     @classmethod
     def require_text(cls, value):
@@ -177,7 +210,9 @@ def start_project(request: Opportunity, x_org_id: Annotated[str | None, Header(a
                   x_project_ids: Annotated[str | None, Header(alias="X-Project-Ids")] = None):
     grants = project_grants(x_project_ids)
     org_id = request_org(x_org_id) or "ORG_DEFAULT"
-    record = request.model_dump(mode="json")
+    record = request.model_dump(mode="json", exclude={"screened_set"})
+    if request.screened_set:
+        record["screened_count"] = len(request.screened_set.items)
     record["url"] = f"https://clinicaltrials.gov/study/{request.nct}"
     # Each screened trial can contain several assets. A double submission for
     # one asset must reopen the same project even from two tabs or after a timeout.
@@ -194,4 +229,9 @@ def start_project(request: Opportunity, x_org_id: Annotated[str | None, Header(a
         project = store.create_project(session, name=f"{request.asset} · 机会评估"[:200],
                                        asset_name=request.asset, indication=request.criteria.condition,
                                        phase=request.phase, org_id=org_id, meta={"opportunity_key": key, "opportunity": record})
+        if request.screened_set:
+            snapshot = request.screened_set.model_dump(mode="json", exclude_unset=True)
+            snapshot.update(id=str(request.snapshot_id), criteria=record["criteria"], screening_origin=record["screening_origin"],
+                            registry_intervention=record["registry_intervention"])
+            store.save_screening_snapshot(session, project["project_id"], snapshot)
     return {"project": project, "created": True}

@@ -34,6 +34,7 @@ from hijenny.db import (
     FindingEvidence,
     Project,
     ProjectMember,
+    ScreeningSnapshot,
     Question,
     QuestionEvidence,
     ReviewEvent,
@@ -371,6 +372,15 @@ def create_project(
 def get_project(session: Session, project_id: str) -> dict | None:
     row = session.get(Project, project_id)
     return _project_dict(row) if row else None
+
+
+def save_screening_snapshot(session: Session, project_id: str, snapshot: dict) -> None:
+    session.add(ScreeningSnapshot(project_id=project_id, payload_json=_dump(snapshot)))
+
+
+def get_screening_snapshot(session: Session, project_id: str) -> dict | None:
+    row = session.get(ScreeningSnapshot, project_id)
+    return json.loads(row.payload_json) if row else None
 
 
 def list_projects(session: Session, org_id: str | None = None) -> list[dict]:
