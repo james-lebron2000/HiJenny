@@ -166,6 +166,32 @@ function nominationFollowupLinks(data,projectId) {
   }).join('');
 }
 
+function sellerReplyChanges(data,projectId) {
+  const newest=new Map();
+  for (const reply of data.seller_replies) {
+    const prior=newest.get(reply.entity_id);
+    if (!prior || reply.after.revision>prior.after.revision) newest.set(reply.entity_id,reply);
+  }
+  function source(reply) {
+    const r=reply.after;
+    const doc=data.documents.find(d=>d.document_id===r.document_id);
+    const filename=doc?.file_url ? `<a href="${esc(doc.file_url)}" target="_blank" rel="noopener">${esc(r.filename)}</a>` : esc(r.filename);
+    return `答复 v${esc(r.revision)} · ${filename} · ${esc(r.locator)}<br>${esc(r.note)}`;
+  }
+  return data.versions.map(plan=>{
+    const cited=plan.after.seller_reply;
+    const current=cited && newest.get(cited.entity_id);
+    if (!current || current.after.revision<=cited.after.revision) return '';
+    const results=new Set(data.results.filter(r=>r.entity_id===plan.event_id).map(r=>r.event_id));
+    const decisions=data.decisions.filter(d=>results.has(d.entity_id));
+    const route='#/followup?'+new URLSearchParams({project:projectId,question:cited.entity_id});
+    return `<details data-reply-change><summary>方案 v${esc(plan.after.version)} 引用的卖方问题有后续答复</summary>
+      <dl><dt>冻结方案引用</dt><dd>${source(cited)}</dd><dt>同一问题的最新答复</dt><dd>${source(current)}</dd></dl>
+      ${decisions.length?'<p>沿用该方案的签决 · '+decisions.map(d=>'v'+esc(d.after.version)+' '+esc(decisionActions[d.after.action])).join('、')+'</p>':''}
+      <a href="${esc(route)}">查看该问题的完整往来</a> · <button type="button" data-next="version" data-record="${esc(plan.event_id)}">核对冻结方案及结果</button></details>`;
+  }).join('');
+}
+
 function bindValidationPlan(section,projectId,opportunity,projectPhase) {
   const url='/api/projects/'+encodeURIComponent(projectId)+'/validation-plans';
   const host=section.querySelector('div');
@@ -176,7 +202,7 @@ function bindValidationPlan(section,projectId,opportunity,projectPhase) {
     const tasks=decisionTasks(state,opportunity);
     summary.innerHTML='<h2>项目决策进度</h2>'+
       (latest?`<p>最近登记的决定 · v${latest.version} · ${decisionActions[latest.action]}<br>下一里程碑 · ${esc(latest.updated.next_milestone)}</p><button type="button" data-next="decision">查看决定记录</button>`:'')+
-      nominationFollowupLinks(state,projectId)+
+      nominationFollowupLinks(state,projectId)+sellerReplyChanges(state,projectId)+
       tasks.map(t=>`<p><button type="button" data-next="${t.target}" data-record="${esc(t.id || '')}">${t.label}</button> · ${esc(t.detail)}</p>`).join('');
   }
   summary.onclick=e=>{

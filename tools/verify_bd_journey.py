@@ -194,6 +194,7 @@ def replay(url, browser):
     clinical.goto(project_url)
     progress.locator("[data-next=plan]").click()
     plan = clinical.locator("[data-plan-editor]")
+    plan.locator("[name=reply_id]").select_option(index=1)
     plan.get_by_text("按资产成熟度拟定下一里程碑").click()
     plan.locator("[data-milestone]").select_option("early")
     fill_textareas(plan)
@@ -255,11 +256,25 @@ def replay(url, browser):
     for field in decision.locator("input,textarea").all():
         field.fill("Synthetic " + field.get_attribute("name"))
     decision.locator("button[type=submit]").click()
+    expect(clinical.get_by_text("决定 v1 · 补充验证", exact=False)).to_be_visible()
+    amendment = clinical.request.post(followup_url, data={
+        "kind": "reply", "revision": 2, "actor": "BD", "document_id": overview["documents"][0]["document_id"],
+        "locator": "Schedule 3", "note": "Synthetic amendment: territorial consent required"})
+    assert amendment.ok, amendment.text()
+    clinical.reload()
+    change = progress.locator("[data-reply-change]")
+    change.locator("summary").click()
+    for expected in ("Schedule 2", "Schedule 3", "territorial consent required", "沿用该方案的签决 · v1"):
+        expect(change).to_contain_text(expected)
+    change.locator("[data-next=version]").click()
+    expect(clinical.locator("[data-plan-version]")).to_contain_text("Schedule 2")
+    clinical.locator("#decision-next > [data-next=decision]").click()
     clinical.get_by_text("决定 v1 · 补充验证", exact=False).click()
     with clinical.expect_download() as download:
         clinical.get_by_text("下载本版内部评审记录").click()
     report = download.value.path().read_text(encoding="utf-8")
-    for section in (citation, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
+    assert "Schedule 3" not in report and "territorial consent required" not in report
+    for section in ("Schedule 2", citation, "药物资产：Synthetic asset", "拟取得权益：Synthetic rights_needed",
                     "提名时的反对理由：Synthetic counterargument", "公开披露依据：2026-11-01", "冻结方案 v1", "结果引用文件："+fixture.name, "Synthetic missing denominator", "Synthetic signed_reference",
                     "验证对应里程碑：早期人体 · 剂量与人群选择", "相对当前最优的净增益：120", "Synthetic milestone terms", "决定后：Synthetic after_next_milestone"):
         assert section in report, section
