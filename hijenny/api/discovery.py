@@ -5,6 +5,7 @@ import re
 from datetime import datetime, timezone
 from typing import Annotated, Literal
 from uuid import UUID
+from urllib.parse import urlparse
 
 import httpx
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -63,6 +64,38 @@ async def model_json(prompt, content, schema, failure):
             return schema.model_validate_json(response.json()["choices"][0]["message"]["content"])
     except (httpx.HTTPError, ValueError, TypeError, KeyError, IndexError) as exc:
         raise HTTPException(502, failure) from exc
+
+
+class DialogueRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=2000)
+    subject: str = Field(default="", max_length=220)
+    prior_messages: list[Annotated[str, Field(max_length=1200)]] = Field(default_factory=list, max_length=4)
+    sources: list[Annotated[str, Field(max_length=1500)]] = Field(default_factory=list, max_length=16)
+
+
+class DialogueReply(BaseModel):
+    kind: Literal["asset", "answer", "clarify"]
+    asset: str = Field(max_length=200)
+    answer: str = Field(max_length=1300)
+    citations: list[int] = Field(max_length=8)
+
+
+@router.post("/api/discovery/dialogue", dependencies=[Depends(check_project_role)])
+async def dialogue(request: DialogueRequest):
+    if not config.comparison_llm_available() or urlparse(config.LLM_BASE_URL).hostname not in {"localhost", "127.0.0.1", "::1"}:
+        raise HTTPException(503, "当前未连接本机对话模型。")
+    instruction = (
+        "你是药企BD调查助手。用户若明确要求调查一个药物，kind=asset，asset只填消息中逐字出现的单一药名。"
+        "若是对当前调查的追问，kind=answer，用中文直接回答，限于sources中提供的事实，并在citations列出支持回答的来源序号（从1开始）。"
+        "资料不足时说明具体缺口。禁止虚构试验结果、当前权益、团队能力和已完成的行动。"
+        "若无法确定药物或调查方向，kind=clarify，只问一个必要的问题。仅输出kind、asset、answer、citations四个字段。"
+    )
+    reply = await model_json(instruction, request.model_dump_json(), DialogueReply, "本机模型未能完成回答。")
+    if reply.kind == "asset" and (not reply.asset.strip() or reply.asset.casefold() not in request.message.casefold()):
+        return DialogueReply(kind="clarify", asset="", answer="你指的是哪个公开药名？", citations=[])
+    if reply.kind == "answer" and (not reply.citations or any(i < 1 or i > len(request.sources) for i in reply.citations)):
+        return DialogueReply(kind="clarify", asset="", answer="目前的材料不足以核实这个判断。你想先核对哪项证据？", citations=[])
+    return reply
 
 
 class CandidateExcerpts(BaseModel):

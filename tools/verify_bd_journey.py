@@ -68,27 +68,15 @@ def replay(url, browser):
     bd.locator("[data-case-rights]").select_option("1")
     expect(bd.locator("[data-case-action]")).to_contain_text("临床复核")
     buyer_description = "考虑溃疡性结肠炎或克罗恩病，已有初步人体数据，中国开发与注册权，商业化权益待议"
-    bd.get_by_label("寻找引进机会", exact=True).check()
     bd.locator("#asset-agent textarea").fill(buyer_description)
-    bd.locator("#asset-agent button[type=submit]").click()
-    expect(bd.locator("#screen-intent")).to_have_value(buyer_description)
-    assert bd.url.endswith("#/discovery?start=buyer")
-    for box in bd.locator("#suggested-terms [data-term]").all():
-        box.check()
-    expect(bd.locator('[data-join="condition"]')).to_have_value("OR")
-    expect(bd.locator("#suggested-terms")).to_contain_text("人体数据需回查")
-    bd.locator("[data-private-evidence]").check()
-    for box in bd.locator("[data-private-rights]").all():
-        box.check()
-    bd.locator("[data-apply-terms]").click()
+    with bd.expect_request("**/api/discovery/screen") as registry_request:
+        bd.locator("#asset-agent textarea").press("Enter")
+    expect(bd.locator("[data-chat-log]")).to_contain_text("NCT00000003")
+    bd.get_by_role("link", name="打开完整候选集").click()
     expect(bd.locator("[name=condition]")).to_have_value("ulcerative colitis OR Crohn's disease")
     expect(bd.locator("[name=country]")).to_have_value("")
     buyer_rights = "中国开发与注册权\n商业化权益待议"
     expect(bd.locator("[data-buyer-rights]")).to_have_value(buyer_rights)
-    expect(bd.locator("[name=phase]")).to_have_value("")
-    expect(bd.locator("[name=results]")).to_have_value("")
-    with bd.expect_request("**/api/discovery/screen") as registry_request:
-        bd.locator("#screen-form button[type=submit]").click()
     assert "已有初步人体数据" not in str(registry_request.value.post_data_json)
     assert "buyer_rights" not in registry_request.value.post_data_json["criteria"]
     assert all(clause not in str(registry_request.value.post_data_json) for clause in buyer_rights.splitlines())

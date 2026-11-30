@@ -3,12 +3,10 @@
 function assetAgentPanel() {
   return `<section class="agent-room">
     <form id="asset-agent" class="agent-composer">
-      <fieldset class="agent-modes"><legend>调查目标</legend>
-        <label><input type="radio" name="mode" value="asset" checked>评估一个资产</label>
-        <label><input type="radio" name="mode" value="buyer">寻找引进机会</label></fieldset>
-      <label for="agent-prompt" data-prompt-label>你想评估哪个药物？</label>
-      <textarea id="agent-prompt" name="asset" required rows="2" maxlength="200" placeholder="输入公开药名，例如 NX-13"></textarea>
-      <div class="agent-actions"><button class="btn primary" type="submit">开始调查</button>
+      <div data-chat-log role="log" aria-live="polite"></div>
+      <label for="agent-prompt">和 HiJenny 对话</label>
+      <textarea id="agent-prompt" name="asset" required rows="2" maxlength="2000" placeholder="例如：帮我看看 NX-13 值不值得继续尽调"></textarea>
+      <div class="agent-actions"><button class="btn primary" type="submit">发送</button>
       <button type="button" class="btn" data-agent-example>用 NX-13 试一次</button></div>
     </form>
     <aside class="agent-history"><h2>本标签页的调查</h2><div data-agent-history></div></aside>
@@ -148,7 +146,7 @@ function bindAssetAgent(form) {
   const output=session.querySelector('[data-agent-brief]'),history=room.querySelector('[data-agent-history]');
   const labels={screen:'查试验登记',rights:'查权益披露',evidence:'复核终点与论文',model:'提炼尽调问题'};
   const storageKey='hijenny.asset-investigations.v1';
-  let runs=[];
+  let runs=[],active=null;
   function readRuns() {
     try {const saved=JSON.parse(sessionStorage.getItem(storageKey) || '[]');return Array.isArray(saved)?saved:[];}
     catch {return [];}
@@ -194,26 +192,92 @@ function bindAssetAgent(form) {
     const button=e.target.closest('[data-run]');
     if (!button || form.elements.asset.disabled) return;
     const run=runs[Number(button.dataset.run)];
-    show(run);displayBrief(run.brief);
+    active=run;show(run);displayBrief(run.brief);
+    log.replaceChildren();say('HiJenny','已打开 '+run.asset+' 的调查，可直接追问。');
   };
   const prompt=form.elements.asset;
-  form.onchange=()=>{
-    const buyer=form.elements.mode.value==='buyer';
-    prompt.maxLength=buyer?2000:200;
-    prompt.placeholder=buyer?'描述适应症、目标人群或想取得的权益':'输入公开药名，例如 NX-13';
-    form.querySelector('[data-prompt-label]').textContent=buyer?'你希望寻找怎样的引进机会？':'你想评估哪个药物？';
-  };
+  const log=form.querySelector('[data-chat-log]');
+  function say(who,message) {
+    const entry=document.createElement('p'),name=document.createElement('strong');
+    name.textContent=who+'　';entry.append(name,document.createTextNode(message));log.append(entry);
+    log.scrollTop=log.scrollHeight;
+    return entry;
+  }
+  function sources() {
+    const brief=active?.brief;
+    if (!brief) return [];
+    const rows=(brief.disclosures?.items || []).slice(0,4).map(d=>({text:[d.source_date,d.region,d.field,d.value].join(' · '),url:d.url}));
+    for (const t of brief.trials) {
+      const url=sourceLink(t.row);
+      rows.push({url,text:[t.row.title,t.row.id,t.row.status,t.row.why_stopped,t.draft.counterargument].filter(Boolean).join(' · ')});
+      for (const m of t.primary.slice(0,3)) rows.push({url:sourceLink({id:t.row.id,postedResult:true}),text:[m.title,m.timeFrame,...primaryAnalysisSummary(m)].join(' · ')});
+    }
+    return rows.slice(0,16);
+  }
   form.querySelector('[data-agent-example]').onclick=()=>{
-    form.elements.mode.value='asset';form.onchange();prompt.value='NX-13';form.requestSubmit();
+    prompt.value='帮我评估 NX-13';form.requestSubmit();
+  };
+  prompt.onkeydown=e=>{
+    if (e.key==='Enter' && !e.shiftKey && !e.isComposing && e.keyCode!==229) {e.preventDefault();form.requestSubmit();}
   };
   form.onsubmit=async event=>{
     event.preventDefault();
-    const asset=prompt.value.trim();
-    if (!asset) return;
-    if (form.elements.mode.value==='buyer') {
-      state.buyerIntentDraft=asset;location.hash='#/discovery?start=buyer';return;
+    if (prompt.disabled) return;
+    const message=prompt.value.trim();
+    if (!message) return;
+    say('你',message);prompt.value='';prompt.disabled=true;
+    const terms=suggestScreenTerms(message);
+    const conditions=terms.filter(t=>t.field==='condition');
+    let asset=message.match(/(?:^|[^A-Za-z0-9])([a-z]{1,8}-[a-z0-9]*\d[a-z0-9]*)(?![A-Za-z0-9])/i)?.[1] || '';
+    if (/^(?:PD-L?1|HER-2|IL-\d+|BCL-2)$/i.test(asset)) asset='';
+    if (conditions.length && !asset && (!active || /找|筛选|搜索|寻找|机会|考虑/.test(message))) {
+      const condition=conditions.map(t=>t.value).join(' '+suggestConditionJoin(message,terms)+' ');
+      const criteria={condition,population_terms:terms.filter(t=>t.field==='population_terms').map(t=>t.value).join(' AND ')};
+      try {
+        const data=await api('/api/discovery/screen',jsonOptions('POST',{criteria}));
+        const id=crypto.randomUUID(),rights=privateIntentClauses(message,/权益|开发权|注册权|商业化权/).join('\n');
+        const evidence=privateIntentClauses(message,/人体数据|human data/i).join('\n');
+        const snapshot={id,criteria,items:data.items,created:data.retrieved,total:data.total,cursor:data.cursor,pages:1,buyer_rights:rights,buyer_evidence:evidence};
+        localStorage.setItem('hijenny.opportunity.'+id,JSON.stringify(snapshot));
+        const first=screeningQueue(data.items).slice(0,3);
+        active={asset:condition,brief:{trials:first.map(({row})=>({row,primary:[],draft:screeningReview(row,data.items.filter(r=>r.has_results).length,data.items.length)}))}};
+        session.hidden=true;
+        const entry=say('HiJenny',condition+'：本页取回 '+data.items.length+' 项登记。'+(first.length?'优先核查以下试验：':'可以尝试更宽的适应症。'));
+        for (const {row} of first) {
+          const a=document.createElement('a');a.href=sourceLink(row);a.target='_blank';a.rel='noopener';a.textContent=row.id+' · '+row.title;entry.append(document.createElement('br'),a);
+        }
+        const next=document.createElement('a');next.href='#/discovery?snapshot='+id;next.textContent='打开完整候选集';entry.append(document.createElement('br'),next);
+      } catch {say('HiJenny','这次没有取得完整的登记查询结果，请稍后重试。');}
+      finally {prompt.disabled=false;prompt.focus();}
+      return;
     }
-    if (asset.length>200) {prompt.setCustomValidity('公开药名最多 200 字');prompt.reportValidity();prompt.setCustomValidity('');return;}
+    if (!asset || (active && active.asset.toLowerCase()===asset.toLowerCase() && /权益|终点|风险|人群|剂量|为何|为什么|证据/.test(message))) {
+      const refs=sources();
+      if (active && refs.length && /权益|签约|授权|报价/.test(message) && (!asset || active.asset.toLowerCase()===asset.toLowerCase())) {
+        const disclosed=active.brief.disclosures?.items || [];
+        const entry=say('HiJenny',disclosed.length?'本轮查到以下历史披露。要判断今天能否签约，还需核实现行协议、地区附件及后续转让或终止文件。':'本轮证据没有可引用的权益披露。能否签约仍待核实现行协议及书面授权。');
+        for (const row of disclosed.slice(0,3)) {
+          const a=document.createElement('a');a.href=row.url;a.target='_blank';a.rel='noopener';a.textContent=row.source_date+' · '+row.value;
+          entry.append(document.createElement('br'),a);
+        }
+        prompt.disabled=false;prompt.focus();return;
+      }
+      try {
+        const action=await api('/api/discovery/dialogue',jsonOptions('POST',{message,subject:active?.asset || '',prior_messages:[...log.querySelectorAll('p')].slice(-5,-1).map(p=>p.textContent.slice(0,1200)),sources:refs.map(r=>r.text.slice(0,1500))}));
+        if (action.kind==='asset') asset=action.asset;
+        else {
+          const entry=say('HiJenny',action.answer);
+          for (const i of new Set(action.citations)) {
+            const ref=refs[i-1];if (!ref) continue;
+            const a=document.createElement('a');a.href=ref.url;a.target='_blank';a.rel='noopener';a.textContent=' 来源 '+i;entry.append(a);
+          }
+          prompt.disabled=false;prompt.focus();return;
+        }
+      } catch {
+        if (!asset && !active && /^[A-Za-z][A-Za-z0-9-]{2,40}$/.test(message)) asset=message;
+        else {say('HiJenny','本机对话模型暂时无法回答。你可以用公开药名或适应症继续查找原始登记。');prompt.disabled=false;prompt.focus();return;}
+      }
+    }
     const run={asset,at:new Date().toISOString(),steps:{}};
     const controls=[...form.elements,...history.querySelectorAll('button')];
     controls.forEach(el=>el.disabled=true);
@@ -221,7 +285,10 @@ function bindAssetAgent(form) {
     const progress=(key,value)=>{run.steps[key]=value;show(run);};
     try {
       run.brief=await buildAssetBrief(asset,api,progress);
-      displayBrief(run.brief);
+      active=run;displayBrief(run.brief);
+      const t=run.brief.trials[0],d=run.brief.disclosures?.items?.[0];
+      say('HiJenny',(t?'我先核查了 '+t.row.id+'。'+t.draft.counterargument:'目前没有取回可核查的试验。')+
+        (d?' 权益披露中记载：'+d.value:' 现行权益仍待查证。')+' 可以直接接着问。');
       if (run.brief.trials.length===2) {
         progress('model','正在生成');
         progress('model',await enrichAgentBrief(run.brief,output)?'已生成':'模型未返回');
@@ -235,6 +302,6 @@ function bindAssetAgent(form) {
       runs=[...merged.values()].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,6);
       list();save();
     } catch (error) {output.textContent='评估未完成：'+error.message;}
-    finally {controls.forEach(el=>el.disabled=false);}
+    finally {controls.forEach(el=>el.disabled=false);prompt.focus();}
   };
 }

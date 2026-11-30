@@ -1025,3 +1025,5 @@ table.data td select:focus { outline: none; border-color: var(--blue); backgroun
 .agent-session article {border-top:1px solid #d6e3de;padding:10px 0;}
 .agent-tools>summary {font-weight:650;padding:14px;background:#edf3f1;border-radius:8px;}
 @media(max-width:700px){.agent-room{grid-template-columns:1fr;}.agent-session{grid-row:2;}.agent-history{grid-row:3;}}
+[data-chat-log]:not(:empty) {max-height:40vh;overflow:auto;padding:8px 12px;background:#f3f7f5;border-radius:8px;overflow-wrap:anywhere;}
+[data-chat-log] p {margin:8px 0;}
