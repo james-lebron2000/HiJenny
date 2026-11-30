@@ -58,6 +58,7 @@ def replay(url, browser):
         "items": [record, {**record, "id": "NCT00000003", "title": "Synthetic discontinued study",
                            "has_results": False, "status": "TERMINATED", "why_stopped": "Funding ended"}], "retrieved": "2026-11-30T00:00:00Z", "total": 21, "cursor": "next-page"}))
     bd.goto(url + "/#/home")
+    bd.get_by_text("案例与专业工具", exact=True).click()
     bd.locator("[data-case-review] summary").click()
     expect(bd.locator("[data-case-review] table")).to_contain_text("−1.33, 0.97")
     expect(bd.locator("[data-case-review] li")).to_have_count(3)
@@ -67,8 +68,9 @@ def replay(url, browser):
     bd.locator("[data-case-rights]").select_option("1")
     expect(bd.locator("[data-case-action]")).to_contain_text("临床复核")
     buyer_description = "考虑溃疡性结肠炎或克罗恩病，已有初步人体数据，中国开发与注册权，商业化权益待议"
-    bd.locator("#home-buyer-intent textarea").fill(buyer_description)
-    bd.locator("#home-buyer-intent button").click()
+    bd.get_by_label("寻找引进机会", exact=True).check()
+    bd.locator("#asset-agent textarea").fill(buyer_description)
+    bd.locator("#asset-agent button[type=submit]").click()
     expect(bd.locator("#screen-intent")).to_have_value(buyer_description)
     assert bd.url.endswith("#/discovery?start=buyer")
     for box in bd.locator("#suggested-terms [data-term]").all():

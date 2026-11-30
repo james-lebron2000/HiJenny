@@ -1,11 +1,19 @@
 'use strict';
 
 function assetAgentPanel() {
-  return `<section class="card"><h2>让 Agent 先评估一个药物资产</h2>
-    <form id="asset-agent"><label>药物名称<input name="asset" required maxlength="200" placeholder="例如 NX-13"></label>
-    <button class="btn primary">自动检索并起草评估</button>
-    <button type="button" data-agent-example>用 NX-13 试一次</button></form>
-    <div data-agent-brief aria-live="polite"></div></section>`;
+  return `<section class="agent-room">
+    <form id="asset-agent" class="agent-composer">
+      <fieldset class="agent-modes"><legend>调查目标</legend>
+        <label><input type="radio" name="mode" value="asset" checked>评估一个资产</label>
+        <label><input type="radio" name="mode" value="buyer">寻找引进机会</label></fieldset>
+      <label for="agent-prompt" data-prompt-label>你想评估哪个药物？</label>
+      <textarea id="agent-prompt" name="asset" required rows="2" maxlength="200" placeholder="输入公开药名，例如 NX-13"></textarea>
+      <div class="agent-actions"><button class="btn primary" type="submit">开始调查</button>
+      <button type="button" class="btn" data-agent-example>用 NX-13 试一次</button></div>
+    </form>
+    <aside class="agent-history"><h2>本标签页的调查</h2><div data-agent-history></div></aside>
+    <section class="agent-session" hidden><h2 data-agent-title></h2>
+    <ol data-agent-steps aria-label="执行进度"></ol><div data-agent-brief aria-live="polite"></div></section></section>`;
 }
 
 function primaryAnalysisSummary(measure) {
@@ -18,20 +26,30 @@ function primaryAnalysisSummary(measure) {
   });
 }
 
-async function buildAssetBrief(asset,read) {
+async function buildAssetBrief(asset,read,progress=()=>{}) {
+  async function observe(key,request) {
+    progress(key,'查询中');
+    try {
+      const response=await request;
+      progress(key,'已取回 '+response.items.length+' 条');
+      return response;
+    } catch (error) {progress(key,'来源读取失败');throw error;}
+  }
   const params=new URLSearchParams({asset,source:'SEC',kind:'reviewed',exact_asset:'true',limit:'12'});
   const [screen,disclosures]=await Promise.allSettled([
-    read('/api/discovery/screen',jsonOptions('POST',{criteria:{intervention:asset}})),
-    read('/api/public-events?'+params)
+    observe('screen',read('/api/discovery/screen',jsonOptions('POST',{criteria:{intervention:asset}}))),
+    observe('rights',read('/api/public-events?'+params))
   ]);
   const rows=screen.value?.items || [];
   const priority=screeningQueue(rows).slice(0,2);
+  progress('evidence',priority.length?'核查中':'无候选可核查');
   const trials=await Promise.all(priority.map(async ({row})=>{
     const evidence=await checkTrialEvidence(row.id,read);
     const primary=(evidence.receipts.get('results')?.value?.outcomes || []).filter(m=>m.type==='PRIMARY');
     const draft=candidateEvidenceReview(row,Object.fromEntries(evidence.receipts));
     return {row,evidence,primary,draft};
   }));
+  if (trials.length) progress('evidence',trials.some(t=>t.evidence.failed.length)?'部分来源待复核':'已核查 '+trials.length+' 项试验');
   return {asset,screen:screen.value,disclosures:disclosures.value,trials};
 }
 
@@ -113,33 +131,109 @@ async function enrichAgentBrief(brief,output) {
       return {nct:row.id,excerpts:[...new Set(excerpts.filter(Boolean).map(t=>t.slice(0,1000)))].slice(0,16)};
     });
     const answer=await api('/api/discovery/comparison-questions',jsonOptions('POST',{candidates}));
-    if (!panel.isConnected) return;
+
     for (const trial of brief.trials) trial.modelQuestion=answer.questions.find(q=>q.nct===trial.row.id);
-    panel.innerHTML='<h4>模型建议优先追问</h4>'+answer.questions.map(q=>
+    panel.innerHTML=agentQuestionsHtml(answer.questions);
+    return true;
+  } catch {panel.textContent='模型暂未返回问题，可继续审核原文。';return false;}
+}
+
+function agentQuestionsHtml(questions) {
+  return '<h4>模型建议优先追问</h4>'+questions.map(q=>
       `<p><strong>${esc(q.nct)}</strong> · ${esc(q.question)}<br>所引摘录 · ${esc(q.quote)}</p>`).join('');
-  } catch {if (panel.isConnected) panel.textContent='本次模型提问未取得结果。下方仍可核对已取回的公开资料。';}
 }
 
 function bindAssetAgent(form) {
-  const output=form.parentElement.querySelector('[data-agent-brief]');
-  form.querySelector('[data-agent-example]').onclick=()=>{form.elements.asset.value='NX-13';form.requestSubmit();};
+  const room=form.closest('.agent-room'),session=room.querySelector('.agent-session');
+  const output=session.querySelector('[data-agent-brief]'),history=room.querySelector('[data-agent-history]');
+  const labels={screen:'查试验登记',rights:'查权益披露',evidence:'复核终点与论文',model:'提炼尽调问题'};
+  const storageKey='hijenny.asset-investigations.v1';
+  let runs=[];
+  function readRuns() {
+    try {const saved=JSON.parse(sessionStorage.getItem(storageKey) || '[]');return Array.isArray(saved)?saved:[];}
+    catch {return [];}
+  }
+  runs=readRuns();
+  function save() {
+    try {sessionStorage.setItem(storageKey,JSON.stringify(runs));}
+    catch {history.insertAdjacentText('beforeend',' 本次记录仅保留在当前页面。');}
+  }
+  function list() {
+    history.innerHTML=runs.map((r,i)=>`<button type="button" data-run="${i}">${esc(r.asset)}<small>${esc(fmtDate(r.at))}</small></button>`).join('') || '<p>尚无已完成的调查</p>';
+  }
+  function show(run) {
+    session.hidden=false;
+    session.querySelector('[data-agent-title]').textContent=run.asset+' · 调查记录';
+    session.querySelector('[data-agent-steps]').innerHTML=Object.entries(labels).map(([key,label])=>
+      `<li><span>${label}</span><strong>${esc(run.steps[key] || '待执行')}</strong></li>`).join('');
+  }
+  function displayBrief(brief) {
+    output.innerHTML=agentBriefHtml(brief);
+    output.insertAdjacentHTML('afterbegin',`<section class="agent-followups"><h3>继续追问</h3>
+      <div class="agent-actions"><button class="btn" data-focus="risk">什么证据可能推翻判断？</button>
+      <button class="btn" data-focus="rights">报价前还要确认什么权益？</button></div>
+      <div data-answer aria-live="polite"></div></section>`);
+    const reply=output.querySelector('[data-answer]');
+    for (const button of output.querySelectorAll('[data-focus]')) button.onclick=()=>{
+      const rights=brief.disclosures?.items || [];
+      const findings=button.dataset.focus==='risk'?brief.trials.map(t=>
+        `<li>${esc(t.draft.counterargument)}<br>复核重点 · ${esc(t.draft.decision_evidence)} <a href="${esc(sourceLink(t.row))}" target="_blank" rel="noopener">试验登记</a></li>`):
+        rights.map(d=>`<li>${esc(d.region)} · ${esc(d.value)} <a href="${esc(d.url)}" target="_blank" rel="noopener">披露原件</a></li>`);
+      reply.innerHTML=`<h4>${esc(button.textContent)}</h4>`+(findings.length?`<ul>${findings.join('')}</ul>`:'<p>本次调查缺少可引用的对应记录。</p>')+
+        (button.dataset.focus==='rights'?'<p>请核实现行权利人、授权地区及再许可所需的同意文件。</p>':'');
+    };
+    const questions=brief.trials.map(t=>t.modelQuestion).filter(Boolean);
+    if (questions.length) output.querySelector('[data-agent-model]').innerHTML=agentQuestionsHtml(questions);
+    for (const button of output.querySelectorAll('[data-agent-adopt]')) button.onclick=()=>{
+      try {openAgentNomination(brief,brief.trials.find(t=>t.row.id===button.dataset.agentAdopt));}
+      catch (error) {output.insertAdjacentText('beforeend','草稿保存失败：'+error.message);}
+    };
+  }
+  list();
+  history.onclick=e=>{
+    const button=e.target.closest('[data-run]');
+    if (!button || form.elements.asset.disabled) return;
+    const run=runs[Number(button.dataset.run)];
+    show(run);displayBrief(run.brief);
+  };
+  const prompt=form.elements.asset;
+  form.onchange=()=>{
+    const buyer=form.elements.mode.value==='buyer';
+    prompt.maxLength=buyer?2000:200;
+    prompt.placeholder=buyer?'描述适应症、目标人群或想取得的权益':'输入公开药名，例如 NX-13';
+    form.querySelector('[data-prompt-label]').textContent=buyer?'你希望寻找怎样的引进机会？':'你想评估哪个药物？';
+  };
+  form.querySelector('[data-agent-example]').onclick=()=>{
+    form.elements.mode.value='asset';form.onchange();prompt.value='NX-13';form.requestSubmit();
+  };
   form.onsubmit=async event=>{
     event.preventDefault();
-    const asset=form.elements.asset.value.trim();
+    const asset=prompt.value.trim();
     if (!asset) return;
-    const controls=Array.from(form.elements);
+    if (form.elements.mode.value==='buyer') {
+      state.buyerIntentDraft=asset;location.hash='#/discovery?start=buyer';return;
+    }
+    if (asset.length>200) {prompt.setCustomValidity('公开药名最多 200 字');prompt.reportValidity();prompt.setCustomValidity('');return;}
+    const run={asset,at:new Date().toISOString(),steps:{}};
+    const controls=[...form.elements,...history.querySelectorAll('button')];
     controls.forEach(el=>el.disabled=true);
-    output.textContent='正在核查试验登记、主要终点、关联论文和权益披露…';
+    output.replaceChildren();show(run);
+    const progress=(key,value)=>{run.steps[key]=value;show(run);};
     try {
-      const brief=await buildAssetBrief(asset,api);
-      if (output.isConnected) {
-        output.innerHTML=agentBriefHtml(brief);
-        void enrichAgentBrief(brief,output);
-        for (const button of output.querySelectorAll('[data-agent-adopt]')) button.onclick=()=>{
-          try {openAgentNomination(brief,brief.trials.find(t=>t.row.id===button.dataset.agentAdopt));}
-          catch (error) {output.insertAdjacentText('beforeend','草稿保存失败：'+error.message);}
-        };
+      run.brief=await buildAssetBrief(asset,api,progress);
+      displayBrief(run.brief);
+      if (run.brief.trials.length===2) {
+        progress('model','正在生成');
+        progress('model',await enrichAgentBrief(run.brief,output)?'已生成':'模型未返回');
+      } else progress('model','不足两项候选');
+      for (const trial of run.brief.trials) {
+        const {lines,failed,papers,checked}=trial.evidence;
+        trial.evidence={lines,failed,papers:papers.slice(0,3),checked};
+        trial.primary=trial.primary.map(({title,timeFrame,analyses,groups})=>({title,timeFrame,analyses,groups}));
       }
+      const merged=new Map([...runs,...readRuns(),run].map(item=>[item.at,item]));
+      runs=[...merged.values()].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,6);
+      list();save();
     } catch (error) {output.textContent='评估未完成：'+error.message;}
     finally {controls.forEach(el=>el.disabled=false);}
   };

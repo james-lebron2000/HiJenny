@@ -1001,3 +1001,27 @@ table.data td select:focus { outline: none; border-color: var(--blue); backgroun
 .ocr-note, .ocr-note label { display:grid; gap:6px; }
 .ocr-note { margin-top:12px; }
 .ocr-note textarea { width:100%; font:inherit; }
+
+.task-home:has(.agent-room) {max-width:1050px;}
+.agent-room {display:grid;grid-template-columns:minmax(0,1fr) minmax(175px,.32fr);gap:16px;margin:20px 0;color:#193b39;}
+.agent-composer,.agent-history,.agent-session {padding:clamp(16px,2.2vw,30px);border:1px solid #ccdcda;border-radius:14px;background:white;min-width:0;}
+.agent-composer {border-top:4px solid #207367;display:grid;gap:14px;}
+.agent-modes {display:flex;flex-wrap:wrap;gap:8px;border:0;padding:0;margin:0;}
+.agent-modes legend {font-size:.85rem;margin-bottom:6px;color:#46625f;}
+.agent-modes label {border:1px solid #c7d8d4;border-radius:24px;padding:5px 10px;cursor:pointer;}
+.agent-modes label:has(:checked) {background:#e1f2eb;border-color:#427c6d;}
+.agent-modes input[type=radio] {width:auto;accent-color:#196354;}
+.agent-composer [data-prompt-label] {font-size:clamp(18px,2vw,25px);font-weight:650;}
+.agent-composer textarea {padding:12px;border:1px solid #9dbab4;border-radius:8px;resize:vertical;box-sizing:border-box;}
+.agent-actions {display:flex;gap:8px;flex-wrap:wrap;}
+.agent-history {background:#eef5f2;}
+.agent-history h2,.agent-session h2 {margin:0 0 14px;font-size:1.1rem;}
+.agent-history button {background:white;border:1px solid #cbdad6;border-radius:8px;padding:8px 10px;text-align:start;width:100%;margin:3px 0;cursor:pointer;}
+.agent-history small {display:block;color:#51645f;}
+.agent-session {grid-column:1/-1;overflow-wrap:anywhere;}
+.agent-session [data-agent-steps] {display:grid;grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:8px;list-style:none;margin:12px 0;padding:0;}
+.agent-session [data-agent-steps] li {padding:9px;border-left:3px solid #4a8c7c;background:#f2f7f5;}
+.agent-session [data-agent-steps] strong {display:block;font-size:.85rem;}
+.agent-session article {border-top:1px solid #d6e3de;padding:10px 0;}
+.agent-tools>summary {font-weight:650;padding:14px;background:#edf3f1;border-radius:8px;}
+@media(max-width:700px){.agent-room{grid-template-columns:1fr;}.agent-session{grid-row:2;}.agent-history{grid-row:3;}}
