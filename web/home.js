@@ -274,6 +274,7 @@ async function renderHome() {
   setView(`<section class="research-home task-home" lang="${lang}">
     <header><h1>${copy.title}</h1><nav aria-label="Language">${[['zh','中文'],['en','English'],['ja','日本語']].map(([code,name])=>
       `<a href="#/home?${esc(new URLSearchParams({lang:code,...navigation}).toString())}" lang="${code}" ${lang===code?'aria-current="page"':''}>${name}</a>`).join(' · ')}</nav></header>
+    ${lang==='zh'?assetAgentPanel():''}
     <form class="card" id="home-buyer-intent"><label>${intentCopy[0]}<textarea name="description" rows="2" maxlength="2000" required placeholder="${intentCopy[1]}"></textarea></label>
       <button type="submit" class="btn primary">${intentCopy[2]}</button></form>
     <section class="card" data-bd-case><h2>${caseText[0]}</h2><p>${caseText[1]}</p>
@@ -296,6 +297,11 @@ async function renderHome() {
     <div class="task-groups">${copy.groups.map(([role,first,second],i)=>`<section class="card"><h2>${role}</h2>
       <a href="#/${homeRoutes[i][0]}">${first}</a><a href="#/${homeRoutes[i][1]}">${second}</a></section>`).join('')}</div>
     <a class="btn" href="#/pilot?lang=${lang}">${copy.sample}</a></section>`);
+  if (lang==='zh') {
+    const agentForm=$('#asset-agent');
+    bindAssetAgent(agentForm);
+    if (hashParams().get('example')==='nx13') agentForm.querySelector('[data-agent-example]').click();
+  }
   const scenario=$('[data-case-rights]');
   scenario.onchange=()=>{$('[data-case-action]').textContent=caseReview.actions[scenario.selectedIndex];};
   $('#home-buyer-intent').onsubmit=event=>{

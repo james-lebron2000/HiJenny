@@ -1296,6 +1296,14 @@ function renderDiscovery() {
           if (row.id!==selected.id) select.add(new Option(row.id+' · '+row.title,row.id));
         }
       };
+      if (snapshot.agent_draft?.trial===selected.id && hashParams().get('draft')===selected.id) {
+        const fields=snapshot.agent_draft.fields;
+        for (const key of ['asset','rationale','decision_evidence','counterargument','rights_unknown','public_terms','public_reference']) {
+          if (fields[key]) candidate.elements[key].value=fields[key];
+        }
+        candidate.closest('details').open=true;
+        candidate.scrollIntoView({block:'start'});
+      }
       bindNominationDrug(candidate,selected);
       bindRightsLookup(candidate);
     }
