@@ -299,8 +299,8 @@ async function renderHome() {
     <a class="btn" href="#/pilot?lang=${lang}">${copy.sample}</a>${lang==='zh'?'</details>':''}</section>`);
   if (lang==='zh') {
     const agentForm=$('#asset-agent');
-    bindAssetAgent(agentForm);
-    if (hashParams().get('example')==='nx13') agentForm.querySelector('[data-agent-example]').click();
+    const ready=bindAssetAgent(agentForm);
+    if (hashParams().get('example')==='nx13' && !hashParams().get('chat')) ready.then(()=>{if (agentForm.isConnected) agentForm.querySelector('[data-agent-example]').click();});
   }
   const scenario=$('[data-case-rights]');
   scenario.onchange=()=>{$('[data-case-action]').textContent=caseReview.actions[scenario.selectedIndex];};

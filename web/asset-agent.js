@@ -9,7 +9,8 @@ function assetAgentPanel() {
       <div class="agent-actions"><button class="btn primary" type="submit">发送</button>
       <button type="button" class="btn" data-agent-example>用 NX-13 试一次</button></div>
     </form>
-    <aside class="agent-history"><h2>本标签页的调查</h2><div data-agent-history></div></aside>
+    <aside class="agent-history"><h2>对话项目</h2><button type="button" data-chat-new>新建对话项目</button><div data-projects></div>
+    <details data-chat-summary hidden></details><p data-chat-status role="status"></p></aside>
     <section class="agent-session" hidden><h2 data-agent-title></h2>
     <ol data-agent-steps aria-label="执行进度"></ol><div data-agent-brief aria-live="polite"></div></section></section>`;
 }
@@ -143,22 +144,9 @@ function agentQuestionsHtml(questions) {
 
 function bindAssetAgent(form) {
   const room=form.closest('.agent-room'),session=room.querySelector('.agent-session');
-  const output=session.querySelector('[data-agent-brief]'),history=room.querySelector('[data-agent-history]');
+  const output=session.querySelector('[data-agent-brief]');
   const labels={screen:'查试验登记',rights:'查权益披露',evidence:'复核终点与论文',model:'提炼尽调问题'};
-  const storageKey='hijenny.asset-investigations.v1';
-  let runs=[],active=null;
-  function readRuns() {
-    try {const saved=JSON.parse(sessionStorage.getItem(storageKey) || '[]');return Array.isArray(saved)?saved:[];}
-    catch {return [];}
-  }
-  runs=readRuns();
-  function save() {
-    try {sessionStorage.setItem(storageKey,JSON.stringify(runs));}
-    catch {history.insertAdjacentText('beforeend',' 本次记录仅保留在当前页面。');}
-  }
-  function list() {
-    history.innerHTML=runs.map((r,i)=>`<button type="button" data-run="${i}">${esc(r.asset)}<small>${esc(fmtDate(r.at))}</small></button>`).join('') || '<p>尚无已完成的调查</p>';
-  }
+  let active=null,restored=[],currentAnswer=null;
   function show(run) {
     session.hidden=false;
     session.querySelector('[data-agent-title]').textContent=run.asset+' · 调查记录';
@@ -187,25 +175,18 @@ function bindAssetAgent(form) {
       catch (error) {output.insertAdjacentText('beforeend','草稿保存失败：'+error.message);}
     };
   }
-  list();
-  history.onclick=e=>{
-    const button=e.target.closest('[data-run]');
-    if (!button || form.elements.asset.disabled) return;
-    const run=runs[Number(button.dataset.run)];
-    active=run;show(run);displayBrief(run.brief);
-    log.replaceChildren();say('HiJenny','已打开 '+run.asset+' 的调查，可直接追问。');
-  };
   const prompt=form.elements.asset;
   const log=form.querySelector('[data-chat-log]');
   function say(who,message) {
     const entry=document.createElement('p'),name=document.createElement('strong');
     name.textContent=who+'　';entry.append(name,document.createTextNode(message));log.append(entry);
     log.scrollTop=log.scrollHeight;
+    if (who==='HiJenny') currentAnswer=entry;
     return entry;
   }
   function sources() {
     const brief=active?.brief;
-    if (!brief) return [];
+    if (!brief) return restored.slice(0,16);
     const rows=(brief.disclosures?.items || []).slice(0,4).map(d=>({text:[d.source_date,d.region,d.field,d.value].join(' · '),url:d.url}));
     for (const t of brief.trials) {
       const url=sourceLink(t.row);
@@ -214,7 +195,14 @@ function bindAssetAgent(form) {
     }
     return rows.slice(0,16);
   }
-  form.querySelector('[data-agent-example]').onclick=()=>{
+  const chat=bindChatProjects(room,records=>{
+    active=null;
+    const last=records.filter(t=>t.answer).at(-1);
+    restored=last?.answer.evidence || [];
+    if (last) active={asset:last.material.subject,restored:true};
+  });
+  form.querySelector('[data-agent-example]').onclick=async()=>{
+    await chat.ready;
     prompt.value='帮我评估 NX-13';form.requestSubmit();
   };
   prompt.onkeydown=e=>{
@@ -222,10 +210,29 @@ function bindAssetAgent(form) {
   };
   form.onsubmit=async event=>{
     event.preventDefault();
-    if (prompt.disabled) return;
     const message=prompt.value.trim();
-    if (!message) return;
-    say('你',message);prompt.value='';prompt.disabled=true;
+    if (!message || prompt.disabled) return;
+    try {await chat.start(message);} catch(error){room.querySelector('[data-chat-status]').textContent=error.message;return;}
+    const userLine=say('你',message);
+    currentAnswer=null;prompt.value='';
+    try {await investigate(message);}
+    catch(error){say('HiJenny','本轮未完成：'+error.message);}
+    const reply=currentAnswer;
+    const text=reply?.innerText.replace(/^HiJenny\s*/,'') || '本轮未取得完整的调查结果。';
+    const anchors=[...(reply?.querySelectorAll('a') || [])];
+    const localLinks=anchors.filter(a=>a.getAttribute('href')?.startsWith('#')).map(a=>a.cloneNode(true));
+    const refs=anchors.filter(a=>a.href.startsWith('https://')).map(a=>({text:a.textContent,url:a.href}));
+    const combined=[...refs,...sources()].filter(r=>r.text && r.url?.startsWith('https://'));
+    const evidence=[...new Map(combined.map(r=>[r.url+'|'+r.text,r])).values()].slice(0,30).map(r=>({url:r.url,text:r.text.slice(0,3000)}));
+    const gaps=(active?.brief?.trials || []).flatMap(t=>[t.draft.decision_evidence,t.modelQuestion?.question]).filter(Boolean);
+    userLine.remove();
+    try {
+      await chat.finish(message,{subject:active?.asset || '',conclusion:text.slice(0,16000),evidence,gaps},reply);
+      for (const a of localLinks) log.lastElementChild?.append(a);
+    } catch(error){room.querySelector('[data-chat-status]').textContent=error.message;}
+    prompt.focus();
+  };
+  async function investigate(message) {
     const terms=suggestScreenTerms(message);
     const conditions=terms.filter(t=>t.field==='condition');
     let asset=message.match(/(?:^|[^A-Za-z0-9])([a-z]{1,8}-[a-z0-9]*\d[a-z0-9]*)(?![A-Za-z0-9])/i)?.[1] || '';
@@ -248,12 +255,12 @@ function bindAssetAgent(form) {
         }
         const next=document.createElement('a');next.href='#/discovery?snapshot='+id;next.textContent='打开完整候选集';entry.append(document.createElement('br'),next);
       } catch {say('HiJenny','这次没有取得完整的登记查询结果，请稍后重试。');}
-      finally {prompt.disabled=false;prompt.focus();}
+
       return;
     }
     if (!asset || (active && active.asset.toLowerCase()===asset.toLowerCase() && /权益|终点|风险|人群|剂量|为何|为什么|证据/.test(message))) {
       const refs=sources();
-      if (active && (!asset || active.asset.toLowerCase()===asset.toLowerCase()) && /效应估计|置信区间|组间差|主要终点.*(?:多少|数值|结果)/.test(message)) {
+      if (active?.brief && (!asset || active.asset.toLowerCase()===asset.toLowerCase()) && /效应估计|置信区间|组间差|主要终点.*(?:多少|数值|结果)/.test(message)) {
         const tables=active.brief.trials.flatMap(t=>t.primary.map(m=>({id:t.row.id,m,values:primaryAnalysisSummary(m)}))).filter(t=>t.values.length);
         const entry=say('HiJenny',tables.length?'本轮取回的主要终点组间分析如下。':'本轮没有取回可引用的主要终点组间估计。');
         for (const {id,m,values} of tables) {
@@ -261,16 +268,16 @@ function bindAssetAgent(form) {
           entry.append(document.createElement('br'),link);
           for (const value of values) entry.append(document.createElement('br'),document.createTextNode(value));
         }
-        prompt.disabled=false;prompt.focus();return;
+        return;
       }
-      if (active && refs.length && /权益|签约|授权|报价/.test(message) && (!asset || active.asset.toLowerCase()===asset.toLowerCase())) {
+      if (active?.brief && refs.length && /权益|签约|授权|报价/.test(message) && (!asset || active.asset.toLowerCase()===asset.toLowerCase())) {
         const disclosed=active.brief.disclosures?.items || [];
         const entry=say('HiJenny',disclosed.length?'本轮查到以下历史披露。要判断今天能否签约，还需核实现行协议、地区附件及后续转让或终止文件。':'本轮证据没有可引用的权益披露。能否签约仍待核实现行协议及书面授权。');
         for (const row of disclosed.slice(0,3)) {
           const a=document.createElement('a');a.href=row.url;a.target='_blank';a.rel='noopener';a.textContent=row.source_date+' · '+row.value;
           entry.append(document.createElement('br'),a);
         }
-        prompt.disabled=false;prompt.focus();return;
+        return;
       }
       try {
         const action=await api('/api/discovery/dialogue',jsonOptions('POST',{message,subject:active?.asset || '',prior_messages:[...log.querySelectorAll('p')].slice(-5,-1).map(p=>p.textContent.slice(0,1200)),sources:refs.map(r=>r.text.slice(0,1500))}));
@@ -281,15 +288,15 @@ function bindAssetAgent(form) {
             const ref=refs[i-1];if (!ref) continue;
             const a=document.createElement('a');a.href=ref.url;a.target='_blank';a.rel='noopener';a.textContent=' 来源 '+i;entry.append(a);
           }
-          prompt.disabled=false;prompt.focus();return;
+          return;
         }
       } catch {
         if (!asset && !active && /^[A-Za-z][A-Za-z0-9-]{2,40}$/.test(message)) asset=message;
-        else {say('HiJenny','本机对话模型暂时无法回答。你可以用公开药名或适应症继续查找原始登记。');prompt.disabled=false;prompt.focus();return;}
+        else {say('HiJenny','本机对话模型暂时无法回答。你可以用公开药名或适应症继续查找原始登记。');return;}
       }
     }
     const run={asset,at:new Date().toISOString(),steps:{}};
-    const controls=[...form.elements,...history.querySelectorAll('button')];
+    const controls=[...form.elements];
     controls.forEach(el=>el.disabled=true);
     output.replaceChildren();show(run);
     const progress=(key,value)=>{run.steps[key]=value;show(run);};
@@ -308,10 +315,8 @@ function bindAssetAgent(form) {
         trial.evidence={lines,failed,papers:papers.slice(0,3),checked};
         trial.primary=trial.primary.map(({title,timeFrame,analyses,groups})=>({title,timeFrame,analyses,groups}));
       }
-      const merged=new Map([...runs,...readRuns(),run].map(item=>[item.at,item]));
-      runs=[...merged.values()].sort((a,b)=>b.at.localeCompare(a.at)).slice(0,6);
-      list();save();
-    } catch (error) {output.textContent='评估未完成：'+error.message;}
-    finally {controls.forEach(el=>el.disabled=false);prompt.focus();}
+    } catch (error) {active=null;restored=[];say('HiJenny','评估未完成：'+error.message);}
+    finally {controls.forEach(el=>el.disabled=false);prompt.disabled=true;}
   };
+  return chat.ready;
 }

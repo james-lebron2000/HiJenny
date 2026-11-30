@@ -1909,6 +1909,8 @@ def create_app() -> FastAPI:
             headers["Content-Disposition"] = f'attachment; filename="{candidate.name}"'
         return FileResponse(candidate, media_type=media_type, headers=headers)
 
+    from .chat_projects import router as chat_router
+    project_api.include_router(chat_router)
     app.include_router(project_api)
     return app
 

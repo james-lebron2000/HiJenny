@@ -1027,3 +1027,8 @@ table.data td select:focus { outline: none; border-color: var(--blue); backgroun
 @media(max-width:700px){.agent-room{grid-template-columns:1fr;}.agent-session{grid-row:2;}.agent-history{grid-row:3;}}
 [data-chat-log]:not(:empty) {max-height:40vh;overflow:auto;padding:8px 12px;background:#f3f7f5;border-radius:8px;overflow-wrap:anywhere;}
 [data-chat-log] p {margin:8px 0;}
+[data-chat-turn] {border-top:1px solid #cbdad6;padding:.7rem 0;scroll-margin-top:1rem;}
+.chat-answer h4 {margin:.8rem 0 .25rem;color:#236354;}
+.chat-answer p {white-space:pre-line;}
+.agent-history button[aria-current=true] {border-color:#226d5d;font-weight:700;}
+[data-chat-summary] {overflow-wrap:anywhere;}
