@@ -4,53 +4,76 @@
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](pyproject.toml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-**HiJenny · 面向新药资产引进与共同开发的 BD 决策 Agent**
+**HiJenny 是给药企 BD 团队使用的对话式尽调工作台。** 输入药名或引进需求，Agent 会查找公开资料，整理临床证据、权益线索和待核问题。每轮提问、依据和回答归入同一个项目，方便同事接手时回看某个判断是怎样形成的。
 
-从团队的资产需求出发，检索公开机会、提名候选、核对权益与团队资源，准备卖方问题，再将验证结果与交易决定对应起来。当前试用路径、已部署能力和真实资产验收条件见 [Agent 产品说明](docs/BD_AGENT_DESIGN_ZH.md)。
+[本机运行](#本机运行) · [连接试点服务器](#从本机打开已部署工作台) · [查看示例交付物](docs/sample_output/) · [中文操作手册](#中文文档) · [English documentation](#english-documentation)
 
-### 第一次试用
+## 从一句话开始
 
-中文首页以调查任务为入口。直接发送药名或适应症需求即可发起调查，也可在同一对话中继续问本轮证据。资产调查展示各来源的实际执行状态，可基于本次结果追问反证或权益，首句自动建立服务器对话项目。项目汇总可回到每轮判断、来源和待核事项。案例和专业工具可按需展开。
+打开首页，在对话框输入 **「帮我评估 NX-13 是否值得推进中国权益尽调」**，或选择首页的 NX-13 示例。第一次提问会建立项目，无需先填写资产表单。
 
-点 **用 NX-13 试一次**，或输入公开药名，Agent 会并行查找试验和已归档的 SEC 权益披露，在首批登记中优先核查最多两项试验，取回主要终点、效应估计和关联论文。两项试验可用时，它还会自动调用服务器模型，根据公开摘录提出尽调问题。点「用这份初评建立提名草稿」可带入证据、反证、验证问题及匹配的权益出处。买方目标和权利方书面确认由项目方提供。
+| 在项目里问什么 | 查看什么结果 |
+|---|---|
+| “这个资产有哪些公开的临床证据？” | 查看检索来源及其执行状态，打开试验登记、论文或披露文件，核对研究人群、终点和读数。 |
+| “哪些证据会改变刚才的判断？” | 沿用本轮资料追问，查看反证、资料缺口和下一项核查建议。 |
+| “中国权益还需要向谁确认？” | 从历史披露定位线索，将现行协议、授权范围和第三方同意等未决事项整理为卖方问题。 |
+| 过几天再回到同一项目 | 打开项目汇总，定位到具体轮次，回看原问题、回答及其引用来源。 |
 
-已有试点访问权限时，按仓库中的连接说明打开部署工作台。在首页展开 **NX-13 中国引进评估 → 看一次报价前的决策推演**。先看临床读数，再看权属文件，切换“仅有历史披露”和“现行协议显示需要第三方同意”，观察下一步应向谁索取什么材料。该公开案例可在首页直接体验。[连接已部署工作台](#从本机打开已部署工作台) · [案例原件与读数](eval/NX13_public_case_ZH.md)
+下面是 NX-13 公开案例中的报价前评审页。可切换权益文件条件，观察需要索取的材料如何变化。案例中的历史披露不能单独确认今天的可交易权益。[案例原件与读数](eval/NX13_public_case_ZH.md)
 
-![NX-13 公开案例：临床终点与中国权益对报价前下一步行动的影响](docs/assets/nx13-buyer-review.png)
+![NX-13 公开案例中并列展示临床读数、中国权益依据和下一项核查行动](docs/assets/nx13-buyer-review.png)
 
-要评估自己的机会，可在首页描述团队希望引进的资产，或在「项目 → 新建项目」登记合作方线索。共享候选集支持本机模型提问和临床评审交接；完成提名后，团队可核对权益、冻结首项验证、登记结果并回查签决。已部署的本机模型用于公开候选比较。本地演示默认以规则模式运行。[Agent 能力与实现边界](docs/BD_AGENT_DESIGN_ZH.md) · [生产模型推理回执](eval/reports/public_comparison_cpu_20261130.json) · [里程碑与验收条件](docs/PLATFORM_MILESTONES_ZH.md)
+## 本机运行
 
-### 卖方资料包尽调演示
+需要 Python 3.11 或更高版本。以下命令适用于 macOS 和 Linux。首次运行会从仓库内的合成资料包生成独立演示项目，之后启动时复用该工作区。
 
-把卖方临床资料包（PDF / PPTX / XLSX）变成一份**每条结论都能点回原文**的尽调工作底稿：
-证据库 → 跨文件一致性 → 证据缺口 → 卖方问题清单 → 可审核报告，并在 **Asset 360** 一屏汇总“药物资产发现 + 资产评估”。
+```bash
+git clone https://github.com/james-lebron2000/HiJenny.git
+cd HiJenny
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -e '.[dev]'
+./scripts/demo.sh
+```
 
-Turn a seller data package into a traceable due-diligence work product: a clinical
-evidence base, cross-document consistency findings, evidence gaps, a seller question
-list and a reviewable report — every claim linked to document + page + verbatim quote.
+打开[中文工作台](http://127.0.0.1:8123/#/home?lang=zh)。在另一终端执行 `curl -fsS http://127.0.0.1:8123/api/health`，正常时 `status` 和 `database` 都是 `ok`。演示项目保存在 `demo_workspace/data/`，生成的报告保存在 `demo_workspace/deliverables/`。按 Ctrl+C 停止服务。端口冲突时可用 `PORT=8124 ./scripts/demo.sh`，并同步更换浏览器地址中的端口。
 
-[中文文档](#中文文档) · [English documentation](#english-documentation)
+## 数据从哪里来，保存在哪里
 
-![HiJenny demo walkthrough — 5-step interactive due-diligence console](docs/assets/demo_walkthrough.gif)
+| 工作内容 | 来源、运行条件与保存位置 |
+|---|---|
+| 调查公开资产 | 按问题向 ClinicalTrials.gov、PubMed 等公开来源检索，也可使用仓库已归档的公开事件。实时查询需要网络。浏览器发起本轮调查，在依据保存前请保持页面打开。 |
+| 项目对话与汇总 | 服务端 SQLite 按项目和轮次保存问题、本轮材料和最终回答。回答包含结论、证据链接、缺口和下一步。公开检索工具的浏览器收藏单独保存在当前浏览器。 |
+| 模型辅助回答 | 试点可启用服务器本机模型，增量显示生成的解读和建议。默认演示无需模型密钥，仍可查看结构化依据和待核问题。[模型运行回执](eval/reports/public_comparison_cpu_20261130.json) |
+| 卖方资料包 | 将 PDF、DOCX、PPTX 或 XLSX 放入项目后，可沿证据定位文件、页码和原文，核对跨文件差异，导出问题清单、Decision Brief 和审核报告。默认规则抽取可离线运行。[交付物样例](docs/sample_output/) |
+| 定期更新公开事件 | GitHub Actions 计划每天 UTC 00:17（台北 08:17）按关注清单采集，新增公开记录按月写入 JSONL，最近一次运行结果见采集回执。项目对话与卖方原件保存在部署工作区。[数据说明](data/public/README.md) · [采集工作流](.github/workflows/public-events.yml) |
 
-> **一键演示 / One-command demo:** `./scripts/demo.sh` → http://127.0.0.1:8123/
-> · [演示指南 / Demo guide](docs/DEMO_GUIDE.md) ·
-> [路演 PPT / Pitch deck](docs/HiJenny_Pitch.pptx) ·
-> [示例交付物 / Sample output](docs/sample_output/) ·
-> [截图 / Screenshots](docs/assets/screenshots/)
->
-> **状态 / Status:** MVP 端到端可运行 / end-to-end MVP. 示例包 13 份文档、284 页；
-> 136 条证据全部通过原文校验；11 条 active findings；6 条卖方问题。
-> 合成语料，非真实客户性能验证 — 见 [限制](#14-安全与限制) / [Limitations](#14-security--limitations)。
->
-> **产品设计 / Product design:** [docs/PRODUCT.md](docs/PRODUCT.md) ·
-> **架构 / Architecture:** [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) ·
-> **评测 / Evaluation:** [docs/EVALUATION.md](docs/EVALUATION.md) ·
-> **输入/输出样例 / IO examples:** [docs/IO_EXAMPLES.md](docs/IO_EXAMPLES.md)
+## 项目对话如何接入
 
----
+前端用项目 ID 归集对话，用轮次 UUID 关联问题、依据和回答。服务端提供以下接口。[接口实现](hijenny/api/chat_projects.py)
+
+| 请求 | 用途 |
+|---|---|
+| `POST /api/projects/{project_id}/conversation` | 发送 `turn_id` 和 `message`，登记这一轮问题。 |
+| `POST /api/projects/{project_id}/conversation/{turn_id}/stream` | 提交本轮调查整理出的 `conclusion`、`subject`、`evidence` 和 `gaps`。响应为逐行 JSON（NDJSON）。`record` 给出初始结构，启用本机模型时可收到 `delta` 增量，`done` 返回已保存的完整回答。使用相同依据重放已完成轮次时直接返回 `done`。 |
+| `GET /api/projects/{project_id}/conversation` | 返回各轮问题、已保存材料和回答，供项目汇总与历史回看使用。 |
+
+## 试点与验收
+
+合成卖方资料包用于复现解析、引用校验、问题审核和报告导出。NX-13 案例用于检查公开来源和评审路径。真实客户资料上的抽取质量、实际权益及交易决定仍需项目团队分别验证。试点服务通过 SSH 转发访问，向多个客户开放前需落实身份认证和访问控制。[评测方法](docs/EVALUATION.md) · [安全说明](docs/SECURITY_ONE_PAGER.md)
+
+| 想了解什么 | 从哪里开始 |
+|---|---|
+| Agent 如何从需求走到提名和核查 | [Agent 产品说明](docs/BD_AGENT_DESIGN_ZH.md) |
+| 产品范围、交付阶段与验收条件 | [平台 PRD](docs/PLATFORM_PRD_ZH.md) · [里程碑清单](docs/PLATFORM_MILESTONES_ZH.md) |
+| 模块、数据模型与资料包流水线 | [工程架构](docs/ARCHITECTURE.md) · [输入输出实例](docs/IO_EXAMPLES.md) |
+| 完整走一遍卖方资料包评审 | [演示指南](docs/DEMO_GUIDE.md) · [工作台操作录像](docs/assets/demo_walkthrough.gif) |
+
 
 # 中文文档
+
+<details>
+<summary>展开资料包尽调手册（安装、CLI、API、评测与故障排查）</summary>
 
 启动工作台后，首页可直接检索 **PubMed 文献和 ClinicalTrials.gov 临床试验**。选择数据库，输入公开药物名（例如 imatinib），即可查看原文摘要或登记终点、打开来源、收藏及下载记录。检索时向所选数据库发送检索词；资料包尽调继续使用独立的项目工作区。收藏保存在当前浏览器。选择 2–4 项试验可以并排核对登记设计。点击「用这个主题整理多来源底稿」可调整两库检索词、保留独立版本、记录纳入／排除和审核意见，并下载含原始链接的文本。检索中断后可从「研究底稿」继续未完成的来源。选择「进入资料包尽调工作区」可继续原有流程。
 
@@ -81,7 +104,7 @@ HiJenny 面向药企 BD / License-in 团队，自动完成创新药临床尽调�
 | 交付物 | Decision Brief、证据矩阵、风险清单、覆盖度、问题清单；MD/DOCX/XLSX |
 | **Asset 360 仪表盘** | 一屏汇总**药物资产发现**（资产档案/试验/关键临床事实/文件构成）与**资产评估**（8 维就绪度、A/B/C/U、风险与问题、版本），可点击钻取原文 |
 | 审核工作台 | 上传 → 分析进度 → 证据工作区（跳转 PDF 页码）→ 问题审核 → 报告下载 |
-| 安全 | 默认完全离线；文档视为不可信数据；项目级隔离；提示注入检测与标记 |
+| 安全 | 资料包默认使用离线规则抽取；文档视为不可信数据；项目级隔离；提示注入检测与标记 |
 
 ## 3. 环境要求
 
@@ -284,7 +307,7 @@ progress = pipeline.progress(store.get_run(...))  # 或使用 GET /api/runs/{run
 | `HIJENNY_MAX_UPLOAD_MB` | `200` | 单文件上传上限 |
 | `HIJENNY_MAX_PAGES` | `2500` | 单文档页数上限 |
 
-启用 LLM（可选，默认完全离线）：
+启用 LLM（可选，资料包默认使用离线规则抽取）：
 
 ```bash
 export HIJENNY_LLM_API_KEY=sk-...
@@ -351,11 +374,11 @@ python3 -m eval.benchmark --adversarial --out eval/reports/adversarial
 ## 12. 测试与 CI
 
 ```bash
-python3 -m pytest -q        # 177 个单元/集成测试；含真实流水线 e2e
+python3 -m pytest -q        # Python 单元与集成测试
+node --test tests/*.test.cjs
 ```
 
-GitHub Actions（`.github/workflows/ci.yml`）在每次 push 时执行：安装 → 177 tests →
-确定性生成示例包 → CLI 冒烟跑通。
+GitHub Actions（`.github/workflows/ci.yml`）在 main 推送和拉取请求时执行 Python 与 JavaScript 测试、示例包生成、CLI 冒烟测试及浏览器 BD 流程检查。
 
 ## 13. 常见问题（FAQ）
 
@@ -372,26 +395,32 @@ A: `hijenny serve --port 8124`；如需局域网访问 `--host 0.0.0.0`（注意
 A: 停止服务后删除 `data/projects/*` 与 `data/hijenny.db*`；不会影响仓库里的示例包。
 
 **Q: 为什么扫描版 PDF 没有数据？**
-A: 扫描件会被标记为 `scanned` 并以解析质量提示，MVP 不做 OCR；请提供文本版 PDF，OCR 在 V0.5 路线图中。
+A: 自动解析会标记疑似扫描页。可提供文本版 PDF，或在文档表中打开单页 OCR 复核。详见[扫描页操作](#资料分析中的扫描页-ocr)。
 
 **Q: 中文资料支持吗？**
 A: 解析支持中文文本；但临床抽取规则目前主要针对英文 CSR/IB/SAP 表述调优，中文资料召回可能下降（报告中会体现抽取失败/缺口，不会编造）。
 
 **Q: 数据会上传到第三方吗？**
-A: 公开候选比较也支持单独启用，并在用户选择发送摘录时调用模型。项目资料抽取只有显式设置 `HIJENNY_LLM_API_KEY` 且 `HIJENNY_EXTRACT_MODE` 非 `rules` 时才会调用你配置的端点。
+A: 实时公开检索会向所选来源发送查询词。公开候选比较可单独启用模型。项目资料抽取只有显式设置 `HIJENNY_LLM_API_KEY` 且 `HIJENNY_EXTRACT_MODE` 非 `rules` 时才会调用你配置的端点。
 
 ## 14. 安全与限制
 
 - **项目级隔离**：所有查询按项目过滤，另有 `X-Org-Id` 作用域钩子；MVP 未做账号/SSO（生产化前必须补齐）。
 - **不可信文档**：文档内容只作为数据；规则层跳过指令式语句并记录 `injection_flags`；LLM 层使用数据边界 prompt + schema 校验，引用不在页面的证据直接丢弃；注入尝试会生成技术风险 Finding。
 - **文件服务白名单**：`/api/files` 仅允许项目 documents/exports 目录，阻断路径穿越。
-- **已知限制**：合成语料单资产，不代表真实客户准确率；扫描件未 OCR；规则抽取针对英文 CSR/IB/SAP 表述；报告是人工审核草稿，不构成医疗/法律/投资建议，也不自动给出 Go/No-Go。
+- **已知限制**：合成语料单资产，不代表真实客户准确率；扫描页支持人工触发单页 OCR；规则抽取针对英文 CSR/IB/SAP 表述；报告是人工审核草稿，不构成医疗/法律/投资建议，也不自动给出 Go/No-Go。
 
-路线图：V0.5 真实试点 + OCR + 审核工作流；V1.0 多租户/SSO/PostgreSQL/对象存储；V2.0 CMC + 注册/IP Agent；V3.0 BD Intelligence Platform。
+各阶段交付与验收条件见[平台里程碑](docs/PLATFORM_MILESTONES_ZH.md)。
 
----
+</details>
 
 # English documentation
+
+HiJenny helps pharma BD teams investigate an asset through project-based conversations. Each turn retains the question, supporting sources, evidence gaps and next action. The local demo also includes a synthetic seller package for clinical due diligence.
+
+<details>
+<summary>Open the seller-package workflow, API reference and troubleshooting guide</summary>
+
 
 ## 1. What it is
 
@@ -409,7 +438,7 @@ reviewable work product:
 4. **Compute checklist coverage** (sufficient / partial / not found / not applicable)
    from versioned YAML rule packs.
 5. **Generate deduplicated, owned, actionable seller questions** grouped by finding cluster.
-6. **Deliver** a Decision Brief + report (Markdown/DOCX) + 6-sheet Excel workbook,
+6. **Deliver** a Decision Brief + report (Markdown/DOCX) + multi-sheet Excel workbook,
    with a review UI that records audit events.
 
 > This is not a PDF chatbot. The evidence store is built first; analysis reads from
@@ -685,11 +714,11 @@ Current build on the synthetic corpus (**not real-client validation**):
 ## 12. Tests & CI
 
 ```bash
-python3 -m pytest -q        # 177 unit + integration tests, including a real pipeline e2e
+python3 -m pytest -q        # Python unit and integration tests
+node --test tests/*.test.cjs
 ```
 
-GitHub Actions (`.github/workflows/ci.yml`) runs on every push: install → 177 tests
-→ deterministic sample generation → CLI smoke test.
+GitHub Actions (`.github/workflows/ci.yml`) checks main pushes and pull requests with Python and JavaScript tests, deterministic sample generation, a CLI smoke test and a browser BD journey.
 
 ## 13. FAQ / troubleshooting
 
@@ -706,14 +735,13 @@ an optional recall aid.
 `data/hijenny.db*`. The committed sample packages are unaffected.
 
 **Why is there no data for a scanned PDF?** — Scanned pages are flagged with
-reduced parse quality; OCR is not part of the MVP (V0.5 roadmap). Provide a
-text-based PDF.
+reduced parse quality. Provide a text-based PDF or use the on-demand page OCR review in the document table.
 
 **Chinese documents?** — Chinese text is parsed, but the clinical extraction rules
 are tuned for English CSR/IB/SAP phrasing, so recall may drop. The system reports
 extraction gaps rather than inventing values.
 
-**Is my data sent to a third party?** — No by default. Only when
+**Is my data sent to a third party?** — Live searches send query terms to the selected public source. For seller-document extraction, only when
 `HIJENNY_LLM_API_KEY` is set and `HIJENNY_EXTRACT_MODE` is not `rules` does it call
 the endpoint you configure.
 
@@ -727,14 +755,13 @@ the endpoint you configure.
   attempts become a technical-concern finding.
 - **File allowlist**: `/api/files` serves only project documents/exports; traversal
   is blocked.
-- **Limitations**: synthetic single-asset corpus (not real-client accuracy); no OCR;
+- **Limitations**: synthetic single-asset corpus (not real-client accuracy); on-demand OCR for individual scanned pages;
   extraction tuned to English CSR/IB/SAP phrasing; reports are human-review drafts,
   not medical/legal/investment advice, and never auto-produce a Go/No-Go.
 
-Roadmap: V0.5 real pilots + OCR + review polish; V1.0 multi-tenant/SSO/PostgreSQL/
-object storage; V2.0 CMC + regulatory/IP agents; V3.0 BD intelligence platform.
+See the [platform milestones](docs/PLATFORM_MILESTONES_ZH.md) for release scope and acceptance criteria.
 
----
+</details>
 
 ## Documentation index
 
