@@ -253,6 +253,16 @@ function bindAssetAgent(form) {
     }
     if (!asset || (active && active.asset.toLowerCase()===asset.toLowerCase() && /权益|终点|风险|人群|剂量|为何|为什么|证据/.test(message))) {
       const refs=sources();
+      if (active && (!asset || active.asset.toLowerCase()===asset.toLowerCase()) && /效应估计|置信区间|组间差|主要终点.*(?:多少|数值|结果)/.test(message)) {
+        const tables=active.brief.trials.flatMap(t=>t.primary.map(m=>({id:t.row.id,m,values:primaryAnalysisSummary(m)}))).filter(t=>t.values.length);
+        const entry=say('HiJenny',tables.length?'本轮取回的主要终点组间分析如下。':'本轮没有取回可引用的主要终点组间估计。');
+        for (const {id,m,values} of tables) {
+          const link=document.createElement('a');link.href=sourceLink({id,postedResult:true});link.target='_blank';link.rel='noopener';link.textContent=id+' · '+m.title+' · '+(m.timeFrame || '时间窗待核');
+          entry.append(document.createElement('br'),link);
+          for (const value of values) entry.append(document.createElement('br'),document.createTextNode(value));
+        }
+        prompt.disabled=false;prompt.focus();return;
+      }
       if (active && refs.length && /权益|签约|授权|报价/.test(message) && (!asset || active.asset.toLowerCase()===asset.toLowerCase())) {
         const disclosed=active.brief.disclosures?.items || [];
         const entry=say('HiJenny',disclosed.length?'本轮查到以下历史披露。要判断今天能否签约，还需核实现行协议、地区附件及后续转让或终止文件。':'本轮证据没有可引用的权益披露。能否签约仍待核实现行协议及书面授权。');

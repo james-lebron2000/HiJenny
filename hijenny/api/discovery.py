@@ -95,6 +95,11 @@ async def dialogue(request: DialogueRequest):
         return DialogueReply(kind="clarify", asset="", answer="你指的是哪个公开药名？", citations=[])
     if reply.kind == "answer" and (not reply.citations or any(i < 1 or i > len(request.sources) for i in reply.citations)):
         return DialogueReply(kind="clarify", asset="", answer="目前的材料不足以核实这个判断。你想先核对哪项证据？", citations=[])
+    if reply.kind == "answer":
+        cited = " ".join(request.sources[i - 1] for i in reply.citations)
+        numbers = r"(?<![A-Za-z0-9])[-+]?\d+(?:\.\d+)?"
+        if not set(re.findall(numbers, reply.answer)) <= set(re.findall(numbers, cited)):
+            return DialogueReply(kind="clarify", asset="", answer="所引资料不足以核实这个数值，可以直接问我主要终点的效应估计。", citations=[])
     return reply
 
 
