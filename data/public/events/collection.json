@@ -1,6 +1,6 @@
 {
-  "started_utc": "2026-11-30T08:29:21+00:00",
-  "finished_utc": "2026-11-30T08:29:55+00:00",
+  "started_utc": "2026-12-01T16:10:15+00:00",
+  "finished_utc": "2026-12-01T16:10:49+00:00",
   "watchlist_sha256": "3ded469d62abf563235717e1d407b19885b63c0d82c925e8ebc8feb874e8cdde",
   "checks": [
     {
@@ -11,7 +11,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:22+00:00"
+      "last_success_utc": "2026-12-01T16:10:16+00:00"
     },
     {
       "source": "nmpa",
@@ -21,7 +21,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:23+00:00"
+      "last_success_utc": "2026-12-01T16:10:17+00:00"
     },
     {
       "source": "nmpa_index",
@@ -31,7 +31,7 @@
       "status": "ok",
       "records": 216,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:45+00:00"
+      "last_success_utc": "2026-12-01T16:10:40+00:00"
     },
     {
       "source": "orange_book_uses",
@@ -41,7 +41,7 @@
       "status": "ok",
       "records": 2,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:46+00:00"
+      "last_success_utc": "2026-12-01T16:10:41+00:00"
     },
     {
       "source": "orange_book",
@@ -51,7 +51,7 @@
       "status": "ok",
       "records": 2,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:46+00:00"
+      "last_success_utc": "2026-12-01T16:10:41+00:00"
     },
     {
       "source": "jrct",
@@ -71,7 +71,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:47+00:00"
+      "last_success_utc": "2026-12-01T16:10:42+00:00"
     },
     {
       "source": "ema",
@@ -81,7 +81,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:47+00:00"
+      "last_success_utc": "2026-12-01T16:10:42+00:00"
     },
     {
       "source": "sec",
@@ -89,9 +89,9 @@
       "subject": "Summit Therapeutics",
       "target_sha256": "d38ebf66823e7c6764ab8d93aeb1921da5ccb1edd718b847fa829db7e9195e64",
       "status": "ok",
-      "records": 8,
-      "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:47+00:00"
+      "records": 10,
+      "new_events": 2,
+      "last_success_utc": "2026-12-01T16:10:42+00:00"
     },
     {
       "source": "fda",
@@ -101,7 +101,7 @@
       "status": "ok",
       "records": 3,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:48+00:00"
+      "last_success_utc": "2026-12-01T16:10:43+00:00"
     },
     {
       "source": "fda",
@@ -111,7 +111,7 @@
       "status": "ok",
       "records": 25,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:48+00:00"
+      "last_success_utc": "2026-12-01T16:10:44+00:00"
     },
     {
       "source": "trials",
@@ -121,7 +121,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:48+00:00"
+      "last_success_utc": "2026-12-01T16:10:44+00:00"
     },
     {
       "source": "trials",
@@ -131,7 +131,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:48+00:00"
+      "last_success_utc": "2026-12-01T16:10:44+00:00"
     },
     {
       "source": "trials",
@@ -141,7 +141,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:49+00:00"
+      "last_success_utc": "2026-12-01T16:10:44+00:00"
     },
     {
       "source": "trials",
@@ -151,7 +151,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:49+00:00"
+      "last_success_utc": "2026-12-01T16:10:44+00:00"
     },
     {
       "source": "trials",
@@ -161,7 +161,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:49+00:00"
+      "last_success_utc": "2026-12-01T16:10:44+00:00"
     },
     {
       "source": "trials",
@@ -171,7 +171,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:49+00:00"
+      "last_success_utc": "2026-12-01T16:10:44+00:00"
     },
     {
       "source": "trials",
@@ -181,7 +181,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:49+00:00"
+      "last_success_utc": "2026-12-01T16:10:44+00:00"
     },
     {
       "source": "publications",
@@ -191,7 +191,7 @@
       "status": "ok",
       "records": 0,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:50+00:00"
+      "last_success_utc": "2026-12-01T16:10:44+00:00"
     },
     {
       "source": "publications",
@@ -201,7 +201,7 @@
       "status": "ok",
       "records": 0,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:50+00:00"
+      "last_success_utc": "2026-12-01T16:10:45+00:00"
     },
     {
       "source": "publications",
@@ -211,7 +211,7 @@
       "status": "ok",
       "records": 2,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:51+00:00"
+      "last_success_utc": "2026-12-01T16:10:46+00:00"
     },
     {
       "source": "publications",
@@ -221,7 +221,7 @@
       "status": "ok",
       "records": 0,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:52+00:00"
+      "last_success_utc": "2026-12-01T16:10:47+00:00"
     },
     {
       "source": "publications",
@@ -231,7 +231,7 @@
       "status": "ok",
       "records": 9,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:54+00:00"
+      "last_success_utc": "2026-12-01T16:10:48+00:00"
     },
     {
       "source": "publications",
@@ -241,7 +241,7 @@
       "status": "ok",
       "records": 19,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:55+00:00"
+      "last_success_utc": "2026-12-01T16:10:49+00:00"
     },
     {
       "source": "publications",
@@ -251,12 +251,12 @@
       "status": "ok",
       "records": 0,
       "new_events": 0,
-      "last_success_utc": "2026-11-30T08:29:55+00:00"
+      "last_success_utc": "2026-12-01T16:10:49+00:00"
     }
   ],
-  "new_events": 0,
-  "run_id": "46382116001",
+  "new_events": 2,
+  "run_id": "46687889398",
   "trigger": "schedule",
-  "collector_commit": "459d545da6e22a54ff69506994958f567d484ab4",
+  "collector_commit": "e4ff536c883ce04fe095db85ecb425f1aa537ac8",
   "run_attempt": "1"
 }
