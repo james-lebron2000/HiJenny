@@ -1,6 +1,6 @@
 {
-  "started_utc": "2026-12-06T07:39:09+00:00",
-  "finished_utc": "2026-12-06T07:39:47+00:00",
+  "started_utc": "2026-12-07T08:20:10+00:00",
+  "finished_utc": "2026-12-07T08:20:51+00:00",
   "watchlist_sha256": "3ded469d62abf563235717e1d407b19885b63c0d82c925e8ebc8feb874e8cdde",
   "checks": [
     {
@@ -11,7 +11,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:11+00:00"
+      "last_success_utc": "2026-12-07T08:20:12+00:00"
     },
     {
       "source": "nmpa",
@@ -21,7 +21,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:11+00:00"
+      "last_success_utc": "2026-12-07T08:20:12+00:00"
     },
     {
       "source": "nmpa_index",
@@ -31,16 +31,17 @@
       "status": "ok",
       "records": 216,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:36+00:00"
+      "last_success_utc": "2026-12-07T08:20:37+00:00"
     },
     {
       "source": "orange_book_uses",
       "target": "NDA208065",
       "subject": "Tagrisso (osimertinib)",
       "target_sha256": "68da80ce0d4e665d719cf5c6cb330f9d007119b8f2ca247f69a267b2136d1d3d",
-      "status": "ok",
-      "records": 2,
-      "new_events": 0,
+      "status": "failed",
+      "records": null,
+      "new_events": null,
+      "error": "HTTPError",
       "last_success_utc": "2026-12-06T07:39:37+00:00"
     },
     {
@@ -48,9 +49,10 @@
       "target": "NDA208065",
       "subject": "Tagrisso (osimertinib)",
       "target_sha256": "68da80ce0d4e665d719cf5c6cb330f9d007119b8f2ca247f69a267b2136d1d3d",
-      "status": "ok",
-      "records": 2,
-      "new_events": 0,
+      "status": "failed",
+      "records": null,
+      "new_events": null,
+      "error": "HTTPError",
       "last_success_utc": "2026-12-06T07:39:37+00:00"
     },
     {
@@ -71,7 +73,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:38+00:00"
+      "last_success_utc": "2026-12-07T08:20:44+00:00"
     },
     {
       "source": "ema",
@@ -81,7 +83,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:38+00:00"
+      "last_success_utc": "2026-12-07T08:20:44+00:00"
     },
     {
       "source": "sec",
@@ -91,7 +93,7 @@
       "status": "ok",
       "records": 10,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:38+00:00"
+      "last_success_utc": "2026-12-07T08:20:45+00:00"
     },
     {
       "source": "fda",
@@ -101,7 +103,7 @@
       "status": "ok",
       "records": 3,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:39+00:00"
+      "last_success_utc": "2026-12-07T08:20:45+00:00"
     },
     {
       "source": "fda",
@@ -111,7 +113,7 @@
       "status": "ok",
       "records": 25,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:39+00:00"
+      "last_success_utc": "2026-12-07T08:20:45+00:00"
     },
     {
       "source": "trials",
@@ -121,7 +123,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:39+00:00"
+      "last_success_utc": "2026-12-07T08:20:45+00:00"
     },
     {
       "source": "trials",
@@ -131,7 +133,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:39+00:00"
+      "last_success_utc": "2026-12-07T08:20:45+00:00"
     },
     {
       "source": "trials",
@@ -141,7 +143,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:39+00:00"
+      "last_success_utc": "2026-12-07T08:20:45+00:00"
     },
     {
       "source": "trials",
@@ -151,7 +153,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:39+00:00"
+      "last_success_utc": "2026-12-07T08:20:45+00:00"
     },
     {
       "source": "trials",
@@ -161,7 +163,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:40+00:00"
+      "last_success_utc": "2026-12-07T08:20:45+00:00"
     },
     {
       "source": "trials",
@@ -171,7 +173,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:40+00:00"
+      "last_success_utc": "2026-12-07T08:20:45+00:00"
     },
     {
       "source": "trials",
@@ -181,7 +183,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:40+00:00"
+      "last_success_utc": "2026-12-07T08:20:45+00:00"
     },
     {
       "source": "publications",
@@ -191,7 +193,7 @@
       "status": "ok",
       "records": 0,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:40+00:00"
+      "last_success_utc": "2026-12-07T08:20:46+00:00"
     },
     {
       "source": "publications",
@@ -201,7 +203,7 @@
       "status": "ok",
       "records": 0,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:41+00:00"
+      "last_success_utc": "2026-12-07T08:20:46+00:00"
     },
     {
       "source": "publications",
@@ -211,7 +213,7 @@
       "status": "ok",
       "records": 2,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:42+00:00"
+      "last_success_utc": "2026-12-07T08:20:48+00:00"
     },
     {
       "source": "publications",
@@ -221,7 +223,7 @@
       "status": "ok",
       "records": 0,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:43+00:00"
+      "last_success_utc": "2026-12-07T08:20:48+00:00"
     },
     {
       "source": "publications",
@@ -231,7 +233,7 @@
       "status": "ok",
       "records": 9,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:44+00:00"
+      "last_success_utc": "2026-12-07T08:20:49+00:00"
     },
     {
       "source": "publications",
@@ -241,7 +243,7 @@
       "status": "ok",
       "records": 19,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:46+00:00"
+      "last_success_utc": "2026-12-07T08:20:50+00:00"
     },
     {
       "source": "publications",
@@ -251,12 +253,12 @@
       "status": "ok",
       "records": 0,
       "new_events": 0,
-      "last_success_utc": "2026-12-06T07:39:47+00:00"
+      "last_success_utc": "2026-12-07T08:20:51+00:00"
     }
   ],
   "new_events": 0,
-  "run_id": "47623901253",
+  "run_id": "47779365474",
   "trigger": "schedule",
-  "collector_commit": "e0d75759bea6c800244fcdd3d9fef26dbf7b031b",
+  "collector_commit": "c1fa2dd92f350eaefdc061e4d800526ef1550cb2",
   "run_attempt": "1"
 }
