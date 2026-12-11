@@ -1,6 +1,6 @@
 {
-  "started_utc": "2026-12-10T14:31:50+00:00",
-  "finished_utc": "2026-12-10T14:32:24+00:00",
+  "started_utc": "2026-12-11T15:12:50+00:00",
+  "finished_utc": "2026-12-11T15:13:33+00:00",
   "watchlist_sha256": "3ded469d62abf563235717e1d407b19885b63c0d82c925e8ebc8feb874e8cdde",
   "checks": [
     {
@@ -11,7 +11,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:31:52+00:00"
+      "last_success_utc": "2026-12-11T15:12:51+00:00"
     },
     {
       "source": "nmpa",
@@ -21,7 +21,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:31:52+00:00"
+      "last_success_utc": "2026-12-11T15:12:52+00:00"
     },
     {
       "source": "nmpa_index",
@@ -31,7 +31,7 @@
       "status": "ok",
       "records": 216,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:14+00:00"
+      "last_success_utc": "2026-12-11T15:13:20+00:00"
     },
     {
       "source": "orange_book_uses",
@@ -41,7 +41,7 @@
       "status": "ok",
       "records": 2,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:15+00:00"
+      "last_success_utc": "2026-12-11T15:13:21+00:00"
     },
     {
       "source": "orange_book",
@@ -51,7 +51,7 @@
       "status": "ok",
       "records": 2,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:15+00:00"
+      "last_success_utc": "2026-12-11T15:13:21+00:00"
     },
     {
       "source": "jrct",
@@ -71,7 +71,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:15+00:00"
+      "last_success_utc": "2026-12-11T15:13:23+00:00"
     },
     {
       "source": "ema",
@@ -81,7 +81,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:15+00:00"
+      "last_success_utc": "2026-12-11T15:13:23+00:00"
     },
     {
       "source": "sec",
@@ -91,7 +91,7 @@
       "status": "ok",
       "records": 10,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:15+00:00"
+      "last_success_utc": "2026-12-11T15:13:23+00:00"
     },
     {
       "source": "fda",
@@ -101,7 +101,7 @@
       "status": "ok",
       "records": 3,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:15+00:00"
+      "last_success_utc": "2026-12-11T15:13:23+00:00"
     },
     {
       "source": "fda",
@@ -111,7 +111,7 @@
       "status": "ok",
       "records": 25,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:16+00:00"
+      "last_success_utc": "2026-12-11T15:13:25+00:00"
     },
     {
       "source": "trials",
@@ -121,7 +121,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:16+00:00"
+      "last_success_utc": "2026-12-11T15:13:25+00:00"
     },
     {
       "source": "trials",
@@ -131,7 +131,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:16+00:00"
+      "last_success_utc": "2026-12-11T15:13:25+00:00"
     },
     {
       "source": "trials",
@@ -141,7 +141,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:16+00:00"
+      "last_success_utc": "2026-12-11T15:13:25+00:00"
     },
     {
       "source": "trials",
@@ -151,7 +151,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:16+00:00"
+      "last_success_utc": "2026-12-11T15:13:25+00:00"
     },
     {
       "source": "trials",
@@ -161,7 +161,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:16+00:00"
+      "last_success_utc": "2026-12-11T15:13:26+00:00"
     },
     {
       "source": "trials",
@@ -171,7 +171,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:17+00:00"
+      "last_success_utc": "2026-12-11T15:13:26+00:00"
     },
     {
       "source": "trials",
@@ -181,7 +181,7 @@
       "status": "ok",
       "records": 1,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:17+00:00"
+      "last_success_utc": "2026-12-11T15:13:26+00:00"
     },
     {
       "source": "publications",
@@ -191,7 +191,7 @@
       "status": "ok",
       "records": 0,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:18+00:00"
+      "last_success_utc": "2026-12-11T15:13:27+00:00"
     },
     {
       "source": "publications",
@@ -201,7 +201,7 @@
       "status": "ok",
       "records": 0,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:18+00:00"
+      "last_success_utc": "2026-12-11T15:13:27+00:00"
     },
     {
       "source": "publications",
@@ -211,7 +211,7 @@
       "status": "ok",
       "records": 2,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:20+00:00"
+      "last_success_utc": "2026-12-11T15:13:29+00:00"
     },
     {
       "source": "publications",
@@ -221,7 +221,7 @@
       "status": "ok",
       "records": 0,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:20+00:00"
+      "last_success_utc": "2026-12-11T15:13:30+00:00"
     },
     {
       "source": "publications",
@@ -231,7 +231,7 @@
       "status": "ok",
       "records": 9,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:22+00:00"
+      "last_success_utc": "2026-12-11T15:13:31+00:00"
     },
     {
       "source": "publications",
@@ -241,7 +241,7 @@
       "status": "ok",
       "records": 19,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:24+00:00"
+      "last_success_utc": "2026-12-11T15:13:33+00:00"
     },
     {
       "source": "publications",
@@ -251,12 +251,12 @@
       "status": "ok",
       "records": 0,
       "new_events": 0,
-      "last_success_utc": "2026-12-10T14:32:24+00:00"
+      "last_success_utc": "2026-12-11T15:13:33+00:00"
     }
   ],
   "new_events": 0,
-  "run_id": "48568865278",
+  "run_id": "48810916656",
   "trigger": "schedule",
-  "collector_commit": "b40fd0d92565212ec7bf80bfa6859d49ab11f4a5",
+  "collector_commit": "dfccf8686a03e221b19a6230283f0e787e93d91c",
   "run_attempt": "1"
 }
